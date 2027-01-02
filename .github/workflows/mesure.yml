@@ -1,0 +1,22 @@
+name: Mesure
+on: { push: { branches: [mesure-1.10] } }
+permissions: { contents: read, actions: read }
+jobs:
+  mesure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x gradlew && ./gradlew :app:assembleRelease --stacktrace && mkdir -p dist && cp app/build/outputs/apk/release/app-release.apk dist/neuve.apk && curl -fsSL --retry 5 -o dist/ancienne.apk https://github.com/joynix28/around/releases/download/v1.9.1/around-1.9.1.apk && ls -la dist && unzip -l dist/neuve.apk | grep -i "dexopt\|classes" && unzip -l dist/ancienne.apk | grep -i "dexopt\|classes"
+      - uses: actions/upload-artifact@v4
+        with: { name: neuve, path: dist/neuve.apk }
+      - uses: ./.github/actions/telephone
+        with: { api: '34', calme: 'false', commande: "python3 tools/mesure/mesurer.py dist/ancienne.apk dist/neuve.apk sortie" }
+      - if: always()
+        run: cat sortie/mesures.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mesures, path: sortie/, if-no-files-found: ignore }
