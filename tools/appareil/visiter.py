@@ -95,10 +95,11 @@ def fiche():
     """Toutes les lignes d'un arrêt, puis la journée entière d'une ligne."""
     onglet("Horaires", 5); tap("Houilles - Carrières-sur-Seine", exact=True, wait=9); shot("arret-lignes"); tap("Fiche horaire", wait=5); shot("fiche-lignes"); tap("RER A", exact=True, low=True, wait=9); shot("fiche"); swipe(); shot("fiche-2"); back(); back(); back()
 def direct():
-    """Les véhicules en direct : ceux d'ici, un que l'on suit, une ligne, la France entière, un train par son numéro."""
+    """Les véhicules en direct : ceux d'ici, un que l'on suit, une ligne, la France entière, un train par son numéro ; et à l'étranger, aucun."""
     go("FLEET"); time.sleep(12); expect("des véhicules en circulation", "en circulation", seconds=40); shot("direct"); tap("La liste", wait=3); shot("direct-liste"); sh("input tap 540 1500"); time.sleep(9); expect("un véhicule suivi", "Ses arrêts", seconds=15); shot("direct-suivi"); tap("Vue à bord", must=False, wait=6); shot("direct-bord"); time.sleep(8); shot("direct-bord-2"); back(); time.sleep(2)
     go("FLEET", "C01742"); time.sleep(14); expect("les trains d'une ligne", "en circulation", seconds=40); shot("direct-ligne"); go("FLEET", "C01371"); time.sleep(14); shot("direct-metro"); time.sleep(6); shot("direct-metro-2"); back()
     go("NEW"); text("rer a"); time.sleep(4); shot("direct-recherche"); tap("En direct", exact=True, wait=10); shot("direct-de-la-recherche"); back(); back()
+    aller(BRUXELLES, 10); go("FLEET"); expect("la France seulement", "métropolitaine", seconds=25); shot("direct-etranger"); tap("Revenir en France", wait=14); expect("les véhicules, de retour en France", "en circulation", seconds=40); shot("direct-retour"); ici(*HOUILLES); fermer()
 def trafic():
     go("TRAFFIC"); time.sleep(16); shot("trafic"); swipe(); shot("trafic-2"); go("LINE", "C01742"); time.sleep(6); shot("ligne"); tap("En direct", must=False, wait=9); shot("ligne-direct"); tap("Voir sur la carte", must=False, wait=11); shot("ligne-carte"); back(); back()
     onglet("Plus"); tap("Plans officiels", wait=8); shot("plans"); tap("Plan Métro", wait=9, must=False); shot("plan-metro"); sh("input tap 540 1100; input tap 540 1100"); time.sleep(3); shot("plan-metro-gros")
@@ -107,6 +108,8 @@ def recherche():
     go("NEW"); text("lisbonne"); expect("une ville et ses gares", "Lisboa Oriente", "Entrecampos", seconds=20); time.sleep(3); shot("cherche-ville")
     go("NEW"); text("lidl tarbes"); expect("un magasin et sa ville", "65000 Tarbes", seconds=20); time.sleep(4); shot("cherche-magasin")
     go("NEW"); shot("cherche-autour"); tap("Pharmacie", exact=True, wait=6); expect("les pharmacies d'autour", "78800 Houilles", "78420", seconds=20); time.sleep(2); shot("cherche-pharmacie")
+    # N'importe quelle page peut écrire un lien « geo: » : mal formé, il ne doit rien arrêter.
+    sh(f"am start -n {t.MAIN} -a android.intent.action.VIEW -d 'geo:0,0?q=100%'"); time.sleep(5); shot("lien-casse"); sh(f"am start -n {t.MAIN} -a android.intent.action.VIEW -d 'geo:0,0?q=48.8584,2.2945(Tour%20Eiffel)'"); expect("un lieu partagé", "Tour Eiffel", seconds=20); shot("lien-partage")
     chercher("nation", "Paris 11e"); p = find("Options"); p and sh(f"input swipe 900 {p[1]} 100 {p[1]} 300"); time.sleep(1); tap("Bus de quartier", exact=True, must=False, wait=3); expect("trajets avec le bus de quartier seulement", "Partez", seconds=45); time.sleep(2); shot("bus-de-quartier")
 def partout():
     """Où ça marche : la mappemonde, que l'on tourne et que l'on grossit, un pays lointain, la France et une région, un pays voisin."""

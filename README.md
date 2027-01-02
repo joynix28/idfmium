@@ -37,7 +37,7 @@ Un trajet s'écrit d'un trait : « Houilles vers Nation demain 8 h 30 », « Nat
 
 <img src="docs/images/fr/gare.webp" alt="La page d'un arrêt, l'écran des départs d'une gare et la fiche horaire du métro 14">
 
-- **Les véhicules en direct sur la carte** : métros, RER, trains, trams et bus avancent, s'arrêtent et repartent. Touchez-en un, et la carte le suit. Leur place est calculée d'après leurs horaires, en direct quand le réseau en donne.
+- **Les véhicules en direct sur la carte**, dans toute la France métropolitaine : métros, RER, trains, trams et bus avancent, s'arrêtent et repartent. Touchez-en un, et la carte glisse avec lui. Leur place est calculée d'après leurs horaires, en direct quand le réseau en donne.
 - **L'écran de votre gare** en plein écran : heure, voie, retard, gares desservies. Les trains seulement, ou une ligne, une direction, une voie.
 - **La fiche horaire** de n'importe quelle ligne, à n'importe quel arrêt : toute la journée, dans chaque sens, pour les trente prochains jours.
 - **Le trafic** de chaque ligne, les travaux à venir, les ascenseurs en panne, et les plans officiels, lisibles sans réseau.
@@ -177,7 +177,7 @@ Collez un message ou un fichier qui contient toutes vos clés : l'application le
 ## Ce qu'il faut savoir
 
 - **Une heure dit d'où elle vient.** Deux ondes vertes : annoncée en direct. En gris : la fiche horaire. Gardée hors connexion : son âge est affiché.
-- **La place des véhicules est estimée** d'après leurs horaires en direct, quand le réseau ne publie pas leur position.
+- **La place des véhicules est estimée** d'après leurs horaires en direct, quand le réseau ne publie pas leur position. Elle ne se montre qu'en France métropolitaine ; ailleurs, les horaires, les trajets et le guidage marchent comme avant.
 - **La voiture où monter** vient de la RATP pour tout le métro parisien et les RER A et B. Pour les autres trains d'Île-de-France, ceux d'une quinzaine de grandes villes de France et de quelques grands terminus voisins, de Lisbonne à Milan, l'application la trouve elle-même, d'après les quais et les escaliers dessinés dans OpenStreetMap. Comparée aux réponses de la RATP, elle a raison 97 fois sur 100. Dans le doute, elle ne dit rien : c'est souvent le cas dans une gare de passage, quand on ne sait pas si le train est court ou long.
 - **Hors d'Île-de-France**, le temps réel vient de Transitous, ou du réseau lui-même quand Transitous ne l'a pas. Certains réseaux n'en publient aucun : [la liste, réseau par réseau](docs/temps-reel.md).
 - **Quand Transitous n'a pas un réseau**, le téléphone lit lui-même sa fiche horaire officielle, et calcule les passages et les trajets tout seul : Antibes, navettes de Courchevel, des 2 Alpes ou de l'Alpe d'Huez, Cahors, Morlaix, Porto, Coimbra, Guimarães, Leiria, Madrid… Ces fiches sont refaites chaque nuit.

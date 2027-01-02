@@ -35,6 +35,7 @@ Change to␣	Transbordo para␣
 Exit␣	Saída␣
 Get off at the next stop	Saia na próxima paragem
 Get off in {1} stops	Saia daqui a {1} paragens
+Get ready to get off, {1}.	Prepare-se para sair, {1}.
 Get off at the next stop, {1}.	Saia na próxima paragem, {1}.
 Get off in two stops, at {1}.	Saia daqui a duas paragens, em {1}.
 Get off at {1}, in {2} stops.	Saia em {1}, daqui a {2} paragens.
@@ -422,6 +423,7 @@ network	rede
 networks	redes
 Right now	Neste momento
 Other lines	Outras linhas
+This vehicle has left mainland France.	Este veículo saiu da França metropolitana.
 This vehicle has finished its trip.	Este veículo terminou a viagem.
 Location unknown: touch to choose a start.	Localização desconhecida: toque para escolher uma partida.
 Point on the map	Ponto no mapa
@@ -731,6 +733,7 @@ stop before you	paragem antes de si
 stops before you	paragens antes de si
 ␣(skipped)	␣(não para)
 Follow it on the map	Segui-lo no mapa
+See its route on the map	Ver o percurso no mapa
 Travel with this one	Ir com este
 See the line	Ver a linha
 Whole day	O dia todo
@@ -744,7 +747,7 @@ Aerial photos taken between 1950 and 1965, with today's lines.	Fotografias aére
 Army map drawn from 1820 to 1866, with today's lines.	Carta militar levantada de 1820 a 1866, com as linhas de hoje.
 Maps:␣	Mapas:␣
 Metro, RER, train and tram lines	Linhas de metro, RER, comboio e elétrico
-Positions computed from live times	Posições calculadas a partir dos horários em direto
+In mainland France, from live times	Na França metropolitana, a partir dos horários em direto
 Buildings in relief	Edifícios em relevo
 Shared bikes	Bicicletas partilhadas
 Vélib', V'Lille, vélo STAR… around the centre of the map	Vélib', V'Lille, vélo STAR… à volta do centro do mapa
@@ -885,6 +888,7 @@ Ride␣	Pedale␣
 Walk␣	Caminhe␣
 ␣· {1} early	␣· {1} de antecedência
 Show the streets	Ver as ruas
+Live vehicles are only shown in mainland France.	Os veículos em direto só são mostrados na França metropolitana.
 Stop following it	Deixar de o seguir
 View from above	Vista de cima
 On board	A bordo
@@ -899,6 +903,7 @@ vehicles running	veículos em circulação
 , {1} of them live	, {1} em direto
 Live	Em direto
 The list	A lista
+Back to France	Voltar a França
 Another line	Outra linha
 One line	Uma linha
 Touch a vehicle to follow it. Positions computed from its times; faded: no live news.	Toque num veículo para o seguir. Posições calculadas pelos horários; pálido: sem notícias em direto.
@@ -1059,7 +1064,7 @@ Last	Último
 Services	Passagens
 By day, one every {1} min or so	De dia, um a cada {1} min, mais ou menos
 By day, one every {1} to {2} min	De dia, um a cada {1} a {2} min
-Metros, RER, trains, trams and buses moving on the map	Metros, RER, comboios, elétricos e autocarros a avançar no mapa
+Metros, RER, trains, trams and buses of France, moving on the map	Metros, RER, comboios, elétricos e autocarros de França, a avançar no mapa
 Find a line	Procurar uma linha
 The key is needed here	Aqui é precisa a chave
 Network status comes from Île-de-France Mobilités. Add your key, it is free.	O estado da rede vem da Île-de-France Mobilités. Adicione a sua chave, é gratuita.
@@ -1077,6 +1082,7 @@ normal service	serviço normal
 See on the map	Ver no mapa
 Follow this line	Seguir esta linha
 Remove from my lines	Remover das minhas linhas
+Stops	Paragens
 Maps	Mapas
 Times	Horários
 Traffic and live vehicles come from Île-de-France Mobilités. Add your key, it is free.	O tráfego e os veículos em direto vêm da Île-de-France Mobilités. Adicione a sua chave, é gratuita.
@@ -1084,6 +1090,7 @@ Coming up	Em breve
 Lifts out of order	Elevadores avariados
 ␣· positions estimated from live times,␣	␣· posições estimadas a partir dos horários em direto,␣
 Watch them move on the map	Vê-los avançar no mapa
+See the line on the map	Ver a linha no mapa
 Map unavailable	Mapa indisponível
 Stops unavailable	Paragens indisponíveis
 Pick a stop: its times, all day long, for the next thirty days.	Escolha uma paragem: os horários, o dia todo, para os próximos trinta dias.

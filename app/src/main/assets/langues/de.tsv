@@ -35,6 +35,7 @@ Change to␣	Umstieg in␣
 Exit␣	Ausgang␣
 Get off at the next stop	An der nächsten Haltestelle aussteigen
 Get off in {1} stops	In {1} Haltestellen aussteigen
+Get ready to get off, {1}.	Gleich aussteigen: {1}.
 Get off at the next stop, {1}.	An der nächsten Haltestelle aussteigen: {1}.
 Get off in two stops, at {1}.	In zwei Haltestellen aussteigen: {1}.
 Get off at {1}, in {2} stops.	Aussteigen: {1}, in {2} Haltestellen.
@@ -422,6 +423,7 @@ network	Netz
 networks	Netze
 Right now	Gerade jetzt
 Other lines	Andere Linien
+This vehicle has left mainland France.	Dieses Fahrzeug hat das französische Mutterland verlassen.
 This vehicle has finished its trip.	Dieses Fahrzeug hat seine Fahrt beendet.
 Location unknown: touch to choose a start.	Standort unbekannt: Tippen Sie, um einen Start zu wählen.
 Point on the map	Punkt auf der Karte
@@ -731,6 +733,7 @@ stop before you	Haltestelle vor Ihnen
 stops before you	Haltestellen vor Ihnen
 ␣(skipped)	␣(hält nicht)
 Follow it on the map	Auf der Karte verfolgen
+See its route on the map	Strecke auf der Karte ansehen
 Travel with this one	Mit diesem fahren
 See the line	Linie ansehen
 Whole day	Ganzer Tag
@@ -744,7 +747,7 @@ Aerial photos taken between 1950 and 1965, with today's lines.	Luftbilder von 19
 Army map drawn from 1820 to 1866, with today's lines.	Militärkarte von 1820 bis 1866, mit den heutigen Linien.
 Maps:␣	Karten:␣
 Metro, RER, train and tram lines	Metro-, RER-, Zug- und Tramlinien
-Positions computed from live times	Positionen aus den Echtzeitdaten berechnet
+In mainland France, from live times	Im französischen Mutterland, aus den Echtzeitdaten
 Buildings in relief	Gebäude in 3D
 Shared bikes	Leihräder
 Vélib', V'Lille, vélo STAR… around the centre of the map	Vélib', V'Lille, vélo STAR… rund um die Kartenmitte
@@ -885,6 +888,7 @@ Ride␣	Radfahren:␣
 Walk␣	Zu Fuß:␣
 ␣· {1} early	␣· {1} vor Abfahrt
 Show the streets	Straßen anzeigen
+Live vehicles are only shown in mainland France.	Live-Fahrzeuge werden nur im französischen Mutterland angezeigt.
 Stop following it	Nicht mehr verfolgen
 View from above	Von oben
 On board	An Bord
@@ -899,6 +903,7 @@ vehicles running	Fahrzeuge unterwegs
 , {1} of them live	, davon {1} live
 Live	Live
 The list	Die Liste
+Back to France	Zurück nach Frankreich
 Another line	Andere Linie
 One line	Eine Linie
 Touch a vehicle to follow it. Positions computed from its times; faded: no live news.	Fahrzeug antippen, um es zu verfolgen. Position aus den Zeiten berechnet; blass: keine Live-Daten.
@@ -1059,7 +1064,7 @@ Last	Letzte
 Services	Fahrten
 By day, one every {1} min or so	Tagsüber etwa alle {1} min
 By day, one every {1} to {2} min	Tagsüber alle {1} bis {2} min
-Metros, RER, trains, trams and buses moving on the map	U-Bahnen, RER, Züge, Straßenbahnen und Busse in Bewegung auf der Karte
+Metros, RER, trains, trams and buses of France, moving on the map	U-Bahnen, RER, Züge, Straßenbahnen und Busse Frankreichs, in Bewegung auf der Karte
 Find a line	Linie suchen
 The key is needed here	Hier wird der Schlüssel gebraucht
 Network status comes from Île-de-France Mobilités. Add your key, it is free.	Der Netzstatus kommt von Île-de-France Mobilités. Fügen Sie Ihren Schlüssel hinzu, er ist kostenlos.
@@ -1077,6 +1082,7 @@ normal service	normaler Betrieb
 See on the map	Auf der Karte ansehen
 Follow this line	Diese Linie merken
 Remove from my lines	Aus meinen Linien entfernen
+Stops	Haltestellen
 Maps	Pläne
 Times	Zeiten
 Traffic and live vehicles come from Île-de-France Mobilités. Add your key, it is free.	Verkehrslage und Fahrzeuge kommen von Île-de-France Mobilités. Fügen Sie Ihren Schlüssel hinzu, er ist kostenlos.
@@ -1084,6 +1090,7 @@ Coming up	Demnächst
 Lifts out of order	Defekte Aufzüge
 ␣· positions estimated from live times,␣	␣· Positionen aus Echtzeitdaten geschätzt,␣
 Watch them move on the map	Auf der Karte fahren sehen
+See the line on the map	Linie auf der Karte ansehen
 Map unavailable	Plan nicht verfügbar
 Stops unavailable	Haltestellen nicht verfügbar
 Pick a stop: its times, all day long, for the next thirty days.	Wählen Sie eine Haltestelle: ihre Zeiten, den ganzen Tag, für die nächsten dreißig Tage.

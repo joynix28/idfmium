@@ -94,14 +94,17 @@ class TrafficPage : Page(), TrafficActions {
 }
 
 /** @param near un endroit où elle passe : hors d'Île-de-France, c'est par là qu'on la retrouve. */
-class LinePage(private val l: Line, start: Int = 0, private val near: Place? = null) : Page(), LineActions { private val away = Graph.repo.away(l)
-    private suspend fun free(): List<Vehicle> { val t = System.currentTimeMillis(); return (if (!away) Graph.repo.hops(l) else if (near != null) Graph.repo.hops(l, near) else emptyList()).mapNotNull { it.at(t) }.distinctBy { it.id } }
+class LinePage(private val l: Line, start: Int = 0, private val near: Place? = null) : Page(), LineActions { private val away = Graph.repo.away(l); /** Ses véhicules ne se suivent qu'en France métropolitaine ; une ligne qui n'y passe pas garde tout le reste. */ private var home by mutableStateOf(near == null || !away || Lands.metropole(near.pt))
+    /** Où sont ses véhicules, à tout instant : leurs heures se redemandent de temps en temps, leurs places se recalculent entre deux. */
+    private suspend fun look(): (Long) -> List<Vehicle> { val r = if (Graph.repo.prim.ready && !away) attempt { Graph.repo.runs(l.id) }.getOrNull() else null; if (r != null) return { t -> Graph.repo.place(r, t) }
+        val h = if (!away) Graph.repo.hops(l) else if (near != null) Graph.repo.hops(l, near) else emptyList(); return { t -> h.mapNotNull { it.at(t) }.distinctBy { it.id }.filter { Lands.metropole(it.pt) } } }
     private var part by mutableIntStateOf(start); private var alerts by mutableStateOf<List<Alert>?>(null); private var ways by mutableStateOf<List<Pair<String, List<Call>>>?>(null); private var vehicles by mutableStateOf<List<Vehicle>?>(null); private var sheets by mutableStateOf<List<Places.Sheet>?>(null); private var at by mutableLongStateOf(System.currentTimeMillis()); private val errors = mutableStateMapOf<String, String>(); private var turn by mutableIntStateOf(0)
     @Composable
     override fun Show(pad: PaddingValues) { val now = rememberNow(5_000); val mine by Graph.store.mine.collectAsState()
         Seen(turn) { while (true) { attempt { if (away && near != null) Graph.repo.news(l, near) else Graph.repo.traffic(only = listOf(l)) }.onSuccess { alerts = it.by[l.id].orEmpty().sortedWith(compareBy({ x -> x.level }, { x -> !x.whole })); at = it.at; errors -= "trafic" }.onFailure { errors["trafic"] = it.say }; delay(120_000) } }
-        Seen(part, turn) { if (part == 1 || part == 3) { launch { if (ways == null) attempt { if (away && near != null) Graph.repo.ways(l, near) else Graph.repo.ways(l) }.onSuccess { ways = it; errors -= "plan" }.onFailure { errors["plan"] = it.say } }; if (part == 1) while (true) { attempt { if (Graph.repo.prim.ready && !away) attempt { Graph.repo.vehicles(l.id) }.getOrNull() ?: free() else free() }.onSuccess { vehicles = it; at = System.currentTimeMillis() }; delay(30_000) } } else if (part == 2 && sheets == null) sheets = attempt { Places.sheets(l.id) }.getOrDefault(emptyList()) }
-        LineView(LineState(l, alerts, ways, vehicles, sheets, l.id in mine.lines, at, errors, away = away), now, part, { part = it }, this, pad)
+        Seen(part, turn, home) { if (part == 1 || part == 3) { launch { if (ways == null) attempt { if (away && near != null) Graph.repo.ways(l, near) else Graph.repo.ways(l) }.onSuccess { w -> if (away) home = aside { w.any { mainland(it.second) } }; ways = w; errors -= "plan" }.onFailure { errors["plan"] = it.say } }
+            if (part == 1 && home) while (true) { val f = attempt { look() }.getOrNull(); if (f == null) { delay(10_000); continue }; at = System.currentTimeMillis(); repeat(6) { vehicles = aside { f(System.currentTimeMillis()) }; delay(5_000) } } } else if (part == 2 && sheets == null) sheets = attempt { Places.sheets(l.id) }.getOrDefault(emptyList()) }
+        LineView(LineState(l, alerts, ways, vehicles, sheets, l.id in mine.lines, at, errors, away = away, home = home), now, part, { part = it }, this, pad)
     }
     override fun back() { Nav.back() }
     override fun mine() { val on = l.id in Graph.store.mine.value.lines; Graph.store.keep { it.copy(lines = if (on) it.lines - l.id else it.lines + l.id) }; io.github.joynix28.around.notify.Planner.set(Graph.app); if (!on) { Nav.tell(tr("Vous serez prévenu si la ligne est perturbée.", "You will be told if the line is disrupted.")); if (!io.github.joynix28.around.notify.Notices.allowed(Graph.app) && android.os.Build.VERSION.SDK_INT >= 33) Phone.ask("android.permission.POST_NOTIFICATIONS") } }
@@ -121,20 +124,22 @@ suspend fun Prim.Run.drawn(at: Long): Journey { val path = path.ifEmpty { withCo
 /** Un véhicule suivi sur la carte, arrêt après arrêt, dans n'importe quelle ville. */
 class RunPage(private val p: Place, private val d: Departure) : Page() {
     override val map get() = true; private val chart get() = Nav.chart; private var run by mutableStateOf<Prim.Run?>(null); private var error by mutableStateOf<String?>(null); private var seen = false
+    /** Il roule en France métropolitaine. Ailleurs, sa course se lit, mais sa place ne se montre pas. */ private var home by mutableStateOf(true)
     @Composable
-    override fun Show(pad: PaddingValues) { val now = rememberNow(1_000)
-        LaunchedEffect(Unit) { chart.hold { v -> Nav.sheet = { VehicleSheet(v) } }; chart.go(p.pt, 14.5) }
+    override fun Show(pad: PaddingValues) { val now = rememberNow(1_000); val calm = Graph.store.prefs.collectAsState().value.calm
+        LaunchedEffect(Unit) { chart.hold { v -> Nav.sheet = { VehicleSheet(v) } }; chart.go(p.pt, 14.5) }; DisposableEffect(Unit) { onDispose { chart.ride = null } }
         Seen { if (Graph.where.allowed) launch { Graph.where.follow(5_000).collect { chart.me = it } }; while (true) { attempt { Graph.repo.run(p, d) }.onSuccess { r -> run = r; error = if (r == null) tr("Le réseau ne dit pas où est ce véhicule.", "The network does not say where this vehicle is.") else null }.onFailure { error = it.say }; delay(25_000) } }
         LaunchedEffect(run) { val r = run ?: return@LaunchedEffect; chart.journey = r.drawn(d.time)
             if (!seen) { seen = true; val i = r.calls.indices.minByOrNull { Geo.meters(r.calls[it].pt, p.pt) } ?: 0; chart.fit(r.calls.subList(minOf(i, r.next.coerceAtLeast(0)), minOf(r.calls.size, maxOf(i, r.next) + 4)).map { it.pt }) } }
-        Seen(run) { val r = run ?: return@Seen; while (true) { chart.vehicles = withContext(Dispatchers.Default) { Graph.repo.place(listOf(r), System.currentTimeMillis()) }; delay(1_000) } }
+        // Il glisse d'une seconde à l'autre ; sans animations, il se pose.
+        Seen(run, calm) { val r = run ?: return@Seen; while (true) { val t = System.currentTimeMillis(); val (a, b) = aside { Graph.repo.place(listOf(r), t).firstOrNull() to Graph.repo.place(listOf(r), t + 2_000).firstOrNull() }; home = aside { if (a == null) mainland(r.calls) else Lands.metropole(a.pt) }; val v = a.takeIf { home }; chart.vehicles = listOfNotNull(v.takeIf { calm }); chart.ride = if (v == null || calm) null else Ride(v, b ?: v, t, t + 2_000); delay(1_000) } }
         val r = run; val i = r?.calls?.indices?.minByOrNull { Geo.meters(r.calls[it].pt, p.pt) } ?: -1; val left = if (r == null || r.next < 0) -1 else i - r.next
         Box(Modifier.fillMaxSize()) {
             GlassBack(pad)
-            MapCorner(pad) { chart.vehicles.firstOrNull()?.let { chart.go(it.pt, 15.4) } ?: chart.go(p.pt, 15.4) }
+            MapCorner(pad) { chart.go((chart.ride?.a ?: chart.vehicles.firstOrNull())?.pt ?: p.pt, 15.4) }
             MapPanel(pad) {
                 LineTitle(d.line, d.toward, error ?: when { r == null -> tr("Recherche du véhicule", "Looking for the vehicle"); left > 0 -> count(left, "arrêt avant ", "stop before ", "arrêts avant ", "stops before ") + p.name + tr(", prochain : ", ", next: ") + r.calls[r.next].name; left == 0 -> tr("Prochain arrêt : ", "Next stop: ") + p.name; r.next >= 0 -> tr("Passé à ", "Has passed ") + p.name + tr(", prochain : ", ", next: ") + r.calls[r.next].name; else -> tr("Course terminée", "Trip finished") }, lines = 2) { Wait(d, now, true) }
-                if (r != null) Txt(if (r.live) tr("Place calculée d'après ses horaires en direct", "Position computed from its live times") else tr("Place calculée d'après la fiche horaire : ce réseau n'envoie pas de temps réel", "Position computed from the timetable: this network sends no live data"), style = Ui.t.small, color = Ui.c.ink3)
+                if (r != null) Txt(if (!home) onlyFrance() else if (r.live) tr("Place calculée d'après ses horaires en direct", "Position computed from its live times") else tr("Place calculée d'après la fiche horaire : ce réseau n'envoie pas de temps réel", "Position computed from the timetable: this network sends no live data"), style = Ui.t.small, color = Ui.c.ink3)
             }
         }
     }

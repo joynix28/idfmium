@@ -104,7 +104,7 @@ object Places {
     private fun turn(type: String?, side: String?): Turn = when { type == "arrive" -> Turn.ARRIVE; side == "uturn" -> Turn.UTURN; side == "left" || side == "sharp left" -> Turn.LEFT; side == "right" || side == "sharp right" -> Turn.RIGHT; side == "slight left" -> Turn.SLIGHT_LEFT; side == "slight right" -> Turn.SLIGHT_RIGHT; else -> Turn.STRAIGHT }
 
     /** Un chemin à pied, rue par rue. IGN d'abord ; OpenStreetMap, tenu par des bénévoles, en secours. */
-    suspend fun walk(from: Pt, to: Pt, toName: String, pace: Pace, start: Long): Leg {
+    suspend fun walk(from: Pt, to: Pt, toName: String, pace: Pace, start: Long): Leg = aside {
         fun fmt(d: Double) = "%.6f".format(java.util.Locale.ROOT, d)
         val a = if (!Lands.french(from)) Result.failure(Fault(Fault.Kind.NOTHING)) else attempt { parse(Http.get("$GEO/navigation/itineraire?" + Http.q("resource" to "bdtopo-osrm", "start" to "${fmt(from.lon)},${fmt(from.lat)}", "end" to "${fmt(to.lon)},${fmt(to.lat)}", "profile" to "pedestrian", "optimization" to "fastest", "getSteps" to true, "getBbox" to false, "distanceUnit" to "meter", "timeUnit" to "second", "crs" to "EPSG:4326"), ttl = 60_000, timeout = 8_000)) }
         val steps = ArrayList<Step>(); val path = ArrayList<Pt>(); var at = 0
@@ -120,7 +120,7 @@ object Places {
         }
         if (path.size < 2) { path.clear(); path += from; path += to }
         val meters = Track(path).length.toInt(); val end = start + (meters / pace.ms * 1000).toLong()
-        return Leg(Mode.WALK, Call(tr("Ma position", "My location"), from.lat, from.lon, dep = start), Call(toName, to.lat, to.lon, arr = end), start, end, path = path, meters = meters, steps = steps)
+        Leg(Mode.WALK, Call(tr("Ma position", "My location"), from.lat, from.lon, dep = start), Call(toName, to.lat, to.lon, arr = end), start, end, path = path, meters = meters, steps = steps)
     }
 
     // --- Documents d'une ligne

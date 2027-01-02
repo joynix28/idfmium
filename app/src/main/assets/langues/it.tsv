@@ -35,6 +35,7 @@ Change to␣	Cambio con␣
 Exit␣	Uscita␣
 Get off at the next stop	Scendi alla prossima fermata
 Get off in {1} stops	Scendi tra {1} fermate
+Get ready to get off, {1}.	Preparati a scendere, {1}.
 Get off at the next stop, {1}.	Scendi alla prossima fermata, {1}.
 Get off in two stops, at {1}.	Scendi tra due fermate, a {1}.
 Get off at {1}, in {2} stops.	Scendi a {1}, tra {2} fermate.
@@ -422,6 +423,7 @@ network	rete
 networks	reti
 Right now	In questo momento
 Other lines	Altre linee
+This vehicle has left mainland France.	Questo veicolo ha lasciato la Francia metropolitana.
 This vehicle has finished its trip.	Questo veicolo ha finito la corsa.
 Location unknown: touch to choose a start.	Posizione sconosciuta: tocca per scegliere una partenza.
 Point on the map	Punto sulla mappa
@@ -731,6 +733,7 @@ stop before you	fermata prima di te
 stops before you	fermate prima di te
 ␣(skipped)	␣(non effettua fermata)
 Follow it on the map	Seguilo sulla mappa
+See its route on the map	Vedi il suo percorso sulla mappa
 Travel with this one	Parti con questo
 See the line	Vedi la linea
 Whole day	Tutta la giornata
@@ -744,7 +747,7 @@ Aerial photos taken between 1950 and 1965, with today's lines.	Foto aeree scatta
 Army map drawn from 1820 to 1866, with today's lines.	Carta militare disegnata dal 1820 al 1866, con le linee di oggi.
 Maps:␣	Mappe:␣
 Metro, RER, train and tram lines	Linee di metro, RER, treno e tram
-Positions computed from live times	Posizioni calcolate dagli orari in diretta
+In mainland France, from live times	Nella Francia metropolitana, dagli orari in diretta
 Buildings in relief	Edifici in rilievo
 Shared bikes	Bici condivise
 Vélib', V'Lille, vélo STAR… around the centre of the map	Vélib', V'Lille, vélo STAR… intorno al centro della mappa
@@ -885,6 +888,7 @@ Ride␣	Pedala␣
 Walk␣	Cammina␣
 ␣· {1} early	␣· {1} di anticipo
 Show the streets	Vedi le strade
+Live vehicles are only shown in mainland France.	I mezzi in diretta si vedono solo nella Francia metropolitana.
 Stop following it	Smetti di seguirlo
 View from above	Vista dall'alto
 On board	A bordo
@@ -899,6 +903,7 @@ vehicles running	mezzi in circolazione
 , {1} of them live	, {1} in diretta
 Live	In diretta
 The list	La lista
+Back to France	Torna in Francia
 Another line	Un'altra linea
 One line	Una linea
 Touch a vehicle to follow it. Positions computed from its times; faded: no live news.	Tocca un veicolo per seguirlo. Posizioni calcolate dagli orari; sbiadito: nessuna notizia in diretta.
@@ -1059,7 +1064,7 @@ Last	Ultimo
 Services	Passaggi
 By day, one every {1} min or so	Di giorno, uno ogni {1} min circa
 By day, one every {1} to {2} min	Di giorno, uno ogni {1}-{2} min
-Metros, RER, trains, trams and buses moving on the map	Metro, RER, treni, tram e autobus che avanzano sulla mappa
+Metros, RER, trains, trams and buses of France, moving on the map	Metro, RER, treni, tram e autobus di Francia, che avanzano sulla mappa
 Find a line	Cerca una linea
 The key is needed here	Qui serve la chiave
 Network status comes from Île-de-France Mobilités. Add your key, it is free.	Lo stato della rete viene da Île-de-France Mobilités. Aggiungi la tua chiave, è gratuita.
@@ -1077,6 +1082,7 @@ normal service	servizio regolare
 See on the map	Vedi sulla mappa
 Follow this line	Segui questa linea
 Remove from my lines	Togli dalle mie linee
+Stops	Fermate
 Maps	Mappe
 Times	Orari
 Traffic and live vehicles come from Île-de-France Mobilités. Add your key, it is free.	Il traffico e i mezzi in diretta vengono da Île-de-France Mobilités. Aggiungi la tua chiave, è gratuita.
@@ -1084,6 +1090,7 @@ Coming up	In arrivo
 Lifts out of order	Ascensori guasti
 ␣· positions estimated from live times,␣	␣· posizioni stimate dagli orari in diretta,␣
 Watch them move on the map	Guardali avanzare sulla mappa
+See the line on the map	Vedi la linea sulla mappa
 Map unavailable	Mappa non disponibile
 Stops unavailable	Fermate non disponibili
 Pick a stop: its times, all day long, for the next thirty days.	Scegli una fermata: i suoi orari, tutta la giornata, per i prossimi trenta giorni.

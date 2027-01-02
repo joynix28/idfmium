@@ -32,8 +32,11 @@ class Vault(c: Context) {
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply { init(KeyGenParameterSpec.Builder("around", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build()) }.generateKey() }
     private fun clear(v: String): String? = runCatching { val b = Base64.decode(v, Base64.NO_WRAP); val x = Cipher.getInstance("AES/GCM/NoPadding"); x.init(Cipher.DECRYPT_MODE, secret(), GCMParameterSpec(128, b, 0, 12)); String(x.doFinal(b, 12, b.size - 12)) }.getOrNull()
 
+    private fun list(v: String?): List<Key>? = v?.let(::clear)?.let { j -> runCatching { Jx.decodeFromString(ListSerializer(Key.serializer()), j) }.getOrNull() }
+    /** Des clés que le téléphone n'a pas su déchiffrer cette fois. Gardées telles quelles, elles reviennent si son coffre se rouvre, au lieu d'être effacées par la suivante. */
+    private var shut: String? = null
     private fun open(): List<Key> {
-        box.getString("liste", null)?.let { v -> return clear(v)?.let { j -> runCatching { Jx.decodeFromString(ListSerializer(Key.serializer()), j) }.getOrNull() }.orEmpty() }
+        box.getString("liste", null)?.let { v -> val now = list(v); val aside = box.getString("fermee", null); val back = list(aside); shut = if (now == null) v else aside.takeIf { back == null }; return (now.orEmpty() + back.orEmpty()).distinctBy { it.secret } }
         // Les versions précédentes gardaient une clé par service, chacune sous son nom.
         return listOf("PRIM", "SNCF", "GEMINI").mapNotNull { n -> box.getString(n, null)?.let(::clear)?.let { Key(n.lowercase() + "0", n, it) } }
     }
@@ -41,11 +44,11 @@ class Vault(c: Context) {
     /** Rend faux si ce téléphone n'a pas pu chiffrer : rien n'est alors changé. */
     @Synchronized private fun change(f: (List<Key>) -> List<Key>): Boolean {
         val n = f(keys_.value)
-        return runCatching { val x = Cipher.getInstance("AES/GCM/NoPadding"); x.init(Cipher.ENCRYPT_MODE, secret()); box.edit().clear().putString("liste", Base64.encodeToString(x.iv + x.doFinal(Jx.encodeToString(ListSerializer(Key.serializer()), n).toByteArray()), Base64.NO_WRAP)).apply(); keys_.value = n }.isSuccess
+        return runCatching { val x = Cipher.getInstance("AES/GCM/NoPadding"); x.init(Cipher.ENCRYPT_MODE, secret()); box.edit().clear().putString("liste", Base64.encodeToString(x.iv + x.doFinal(Jx.encodeToString(ListSerializer(Key.serializer()), n).toByteArray()), Base64.NO_WRAP)).putString("fermee", shut).apply(); keys_.value = n }.isSuccess
     }
     fun has(secret: String) = keys_.value.any { it.secret == secret }
     fun add(k: Key): Boolean = change { l -> l.filter { it.secret != k.secret } + k }
     fun set(k: Key): Boolean = change { l -> l.map { if (it.id == k.id) k else it } }
     fun remove(id: String): Boolean = change { l -> l.filter { it.id != id } }
-    fun erase() { box.edit().clear().apply(); keys_.value = emptyList() }
+    fun erase() { shut = null; box.edit().clear().apply(); keys_.value = emptyList() }
 }

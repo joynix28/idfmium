@@ -35,3 +35,8 @@ val W = object : TableActions { override fun back() {}; override fun way(i: Int)
 @Composable fun TripPage(s: DetailState, now: Long) = LazyColumn(Modifier.fillMaxSize().background(Ui.c.card), contentPadding = PaddingValues(top = 20.dp)) { item { DetailHead(s, now, D); Spacer(Modifier.height(14.dp)) }; detailSteps(s, now, D) }
 @Composable fun GuidePage(s: LiveState, now: Long, gps: Boolean = false) = Box(Modifier.fillMaxSize().background(Color(0xFFDDE6DC))) { Column { LiveSign(s, now, Modifier.padding(12.dp).padding(top = 28.dp)); if (gps) GpsChip(s.gps, s.fix, s.cue.phase == Phase.RIDE, Modifier.padding(start = 12.dp)) {} }
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(Ui.c.card).padding(vertical = 18.dp)) { LivePanel(s, now, V) } }
+val F = object : FleetActions { override fun kind(k: Kin) {}; override fun line() {}; override fun list() {}; override fun aboard() {}; override fun hold() {}; override fun stops() {}; override fun drop() {}; override fun page(l: Line) {} }
+
+/** Le panneau des véhicules, tel qu'il se pose en bas de la carte. */
+@Composable
+fun Fleeting(s: FleetState, now: Long) = Column(Modifier.fillMaxSize().background(Ui.c.card).padding(16.dp), Arrangement.spacedBy(12.dp)) { FleetPanel(s, now, F) }

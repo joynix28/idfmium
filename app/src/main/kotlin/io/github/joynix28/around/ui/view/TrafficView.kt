@@ -37,7 +37,7 @@ interface TrafficActions { /** Les plans à lire, à agrandir et à garder. */ f
 @Composable
 fun TrafficView(s: TrafficState, now: Long, a: TrafficActions, pad: PaddingValues = PaddingValues()) = PageList(pad) {
     val t = s.traffic
-    fun fleet() = item("vehicules") { Card { Item(Ic.Train, tr("Véhicules en direct", "Live vehicles"), note = tr("Métros, RER, trains, trams et bus qui avancent sur la carte", "Metros, RER, trains, trams and buses moving on the map"), tint = Ui.c.accent, onClick = a::fleet) } }
+    fun fleet() = item("vehicules") { Card { Item(Ic.Train, tr("Véhicules en direct", "Live vehicles"), note = tr("Métros, RER, trains, trams et bus de France, qui avancent sur la carte", "Metros, RER, trains, trams and buses of France, moving on the map"), tint = Ui.c.accent, onClick = a::fleet) } }
     item("titre") { Row(Modifier.padding(start = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) { Txt(tr("Trafic", "Traffic"), Modifier.weight(1f), Ui.t.hero); IconButton(Ic.Map, tr("Plans officiels", "Official maps"), onClick = a::papers); IconButton(Ic.Search, tr("Chercher une ligne", "Find a line"), onClick = a::find); IconButton(Ic.Refresh, tr("Actualiser", "Refresh"), onClick = a::retry) } }
     fleet()
     if (t == null) { if (s.nokey && s.error != null) item { Empty(Ic.Key, tr("La clé est nécessaire ici", "The key is needed here"), tr("L'état du réseau vient d'Île-de-France Mobilités. Ajoutez votre clé, elle est gratuite.", "Network status comes from Île-de-France Mobilités. Add your key, it is free."), action = tr("Ajouter ma clé", "Add my key"), onAction = a::keys) } else pending(s.error, Ic.Offline, tr("Trafic indisponible", "Traffic unavailable"), 4, 130.dp, a::retry); return@PageList }
@@ -67,7 +67,7 @@ private fun SharedRow(l: List<Line>, x: Alert, onLine: (Line) -> Unit) = Card { 
 // --- Une ligne
 
 /** @param ways les arrêts, dans l'ordre, pour chaque direction. */
-class LineState(val line: Line, val alerts: List<Alert>?, val ways: List<Pair<String, List<Call>>>?, val vehicles: List<Vehicle>?, val sheets: List<Places.Sheet>?, val mine: Boolean, val at: Long, val errors: Map<String, String> = emptyMap(), val nokey: Boolean = false, /** Hors d'Île-de-France. */ val away: Boolean = false)
+class LineState(val line: Line, val alerts: List<Alert>?, val ways: List<Pair<String, List<Call>>>?, val vehicles: List<Vehicle>?, val sheets: List<Places.Sheet>?, val mine: Boolean, val at: Long, val errors: Map<String, String> = emptyMap(), val nokey: Boolean = false, /** Hors d'Île-de-France. */ val away: Boolean = false, /** Elle passe par la France métropolitaine : ses véhicules se suivent. */ val home: Boolean = true)
 interface LineActions { fun back(); fun mine(); fun stop(c: Call); /** La fiche horaire de la ligne à cet arrêt. */ fun times(c: Call, toward: String) {}; fun vehicle(v: Vehicle); fun sheet(s: Places.Sheet); fun map(); fun retry(); fun keys() }
 
 /** Les directions d'une ligne, à choisir. */
@@ -80,7 +80,7 @@ fun LineView(s: LineState, now: Long, tab: Int, onTab: (Int) -> Unit, a: LineAct
         LineTitle(l, Words.cap(l.words()), listOf(l.route, l.network.takeUnless { it in setOf("RER", "Transilien") }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.padding(horizontal = 20.dp), 52.dp, Ui.t.title)
         // Le véhicule de la ligne, sur sa voie.
         Canvas(Modifier.fillMaxWidth().padding(top = 10.dp).height(56.dp)) { val h = 9.dp.toPx(); val y = size.height - h; val d = Drawings.of(l.mode); val k = 44.dp.toPx() / 40f; drawRect(color, Offset(0f, y), androidx.compose.ui.geometry.Size(size.width, h)); vehicle(d, l.color, c.dark, size.width - d.width * k - 28.dp.toPx(), y - 39.6f * k, k); for (i in 0..5) drawCircle(Color.White, 2.6.dp.toPx(), Offset(26.dp.toPx() + i * 30.dp.toPx(), y + h / 2)) }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) { Choices(if (s.away) listOf(0, 1, 3) else listOf(0, 1, 3, 2), tab, { listOf(tr("Trafic", "Traffic"), tr("En direct", "Live"), tr("Plans", "Maps"), tr("Horaires", "Times"))[it] }, onPick = onTab) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) { Choices(if (s.away) listOf(0, 1, 3) else listOf(0, 1, 3, 2), tab, { listOf(tr("Trafic", "Traffic"), if (s.home) tr("En direct", "Live") else tr("Arrêts", "Stops"), tr("Plans", "Maps"), tr("Horaires", "Times"))[it] }, onPick = onTab) }
     }
     UnderList(pad) {
         if (s.nokey && s.alerts == null && s.errors.isNotEmpty() && tab < 2) item { Empty(Ic.Key, tr("La clé est nécessaire ici", "The key is needed here"), tr("Le trafic et les véhicules en direct viennent d'Île-de-France Mobilités. Ajoutez votre clé, elle est gratuite.", "Traffic and live vehicles come from Île-de-France Mobilités. Add your key, it is free."), action = tr("Ajouter ma clé", "Add my key"), onAction = a::keys) }
@@ -97,8 +97,9 @@ fun LineView(s: LineState, now: Long, tab: Int, onTab: (Int) -> Unit, a: LineAct
             }
             1 -> {
                 val w = s.ways; val n = s.vehicles
-                if (n != null) item { Row(Modifier.padding(horizontal = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Live(size = 12.dp); Txt(count(n.size, "véhicule en circulation", "vehicle running", "véhicules en circulation", "vehicles running") + tr(" · places estimées d'après les horaires en direct, ", " · positions estimated from live times, ") + Times.ago(s.at, now), style = Ui.t.small, color = c.ink3, lines = 2) } }
-                item { QuietButton(tr("Les voir avancer sur la carte", "Watch them move on the map"), Modifier.fillMaxWidth(), Ic.Map, onClick = a::map) }
+                if (!s.home) item { Txt(onlyFrance(), Modifier.padding(horizontal = 8.dp), Ui.t.label, c.ink2) }
+                else if (n != null) item { Row(Modifier.padding(horizontal = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Live(size = 12.dp); Txt(count(n.size, "véhicule en circulation", "vehicle running", "véhicules en circulation", "vehicles running") + tr(" · places estimées d'après les horaires en direct, ", " · positions estimated from live times, ") + Times.ago(s.at, now), style = Ui.t.small, color = c.ink3, lines = 2) } }
+                item { QuietButton(if (s.home) tr("Les voir avancer sur la carte", "Watch them move on the map") else tr("Voir la ligne sur la carte", "See the line on the map"), Modifier.fillMaxWidth(), Ic.Map, onClick = a::map) }
                 if (w == null) pending(s.errors["plan"], Ic.Route, tr("Plan indisponible", "Map unavailable"), 3, 120.dp, a::retry)
                 else if (w.isNotEmpty()) {
                     val k = way.coerceIn(0, w.lastIndex); ways(w, k) { way = it }

@@ -79,6 +79,9 @@ class Guidance(start: Journey, private val pace: Pace = Pace.NORMAL) {
     private var riding = false
     private var along = 0.0; private var off = 0; private var lost = 0; private var fix: Fix? = null; private var moved = false; private var tracks = HashMap<Int, Track>()
     private var stayed = 0L
+    /** La dernière position sûre. */ private var good: Fix? = null
+    /** Cette étape a commencé à l'estime, sans position : la première qui dit le contraire ramène à la marche. */ private var guessed = false
+    private val marks = HashMap<Int, DoubleArray>()
     /** Quand on demande un nouveau chemin à pied : trop loin du tracé depuis plusieurs positions. */
     val astray get() = off >= 3
     /** Dans un véhicule qui ne va pas où l'on croit. */
@@ -94,14 +97,17 @@ class Guidance(start: Journey, private val pace: Pace = Pace.NORMAL) {
 
     private fun track(i: Int) = tracks.getOrPut(i) { Track(journey.legs[i].path.ifEmpty { listOf(journey.legs[i].from.pt, journey.legs[i].to.pt) }) }
 
-    private fun go(i: Int) { leg = i; along = 0.0; off = 0; lost = 0; riding = false; missed = false; overdue = false; stayed = 0 }
+    /** Où sont les arrêts de cette étape le long de son tracé. Ils ne bougent pas : comptés une fois, et non chaque seconde. */
+    private fun marks(i: Int, calls: List<Call>): DoubleArray { marks[i]?.takeIf { it.size == calls.size }?.let { return it }; val t = track(i); var from = 0.0; return DoubleArray(calls.size) { k -> if (k > 0) t.snap(calls[k].pt, from)?.let { from = it.along }; from }.also { marks[i] = it } }
+
+    private fun go(i: Int) { leg = i; along = 0.0; off = 0; lost = 0; riding = false; missed = false; overdue = false; stayed = 0; guessed = false }
 
     /** « Je suis dedans », « Je suis descendu », « J'y suis » : la personne sait mieux que la machine. */
     fun next() { val l = now0 ?: return; if (l.ride && !riding) { riding = true; along = 0.0; missed = false; overdue = false } else go(leg + 1) }
     fun back() { val l = now0; if (l != null && l.ride && riding) { riding = false; along = 0.0 } else if (leg > 0) { go(leg - 1); if (journey.legs[leg].ride) riding = true } }
 
     /** Les mêmes véhicules à de nouvelles heures. */
-    fun update(j: Journey) { if (j.legs.size == journey.legs.size) journey = j }
+    fun update(j: Journey) { if (j.legs.size == journey.legs.size) { journey = j; marks.clear() } }
 
     /** Un nouveau chemin pour la marche en cours. */
     fun reroute(walk: Leg) {
@@ -118,7 +124,7 @@ class Guidance(start: Journey, private val pace: Pace = Pace.NORMAL) {
     }
 
     fun locate(f: Fix) {
-        fix = f; val l = now0 ?: return; val t = track(leg); val slack = max(28.0, min(f.accuracy.toDouble(), 70.0))
+        fix = f; if (f.accuracy < 200) good = f; val l = now0 ?: return; val t = track(leg); val slack = max(28.0, min(f.accuracy.toDouble(), 70.0))
         if (!l.ride) {
             val near = Geo.meters(f.pt, l.to.pt); val close = t.snap(f.pt, along - 25, along + 140); val any = t.snap(f.pt)
             when {
@@ -132,6 +138,8 @@ class Guidance(start: Journey, private val pace: Pace = Pace.NORMAL) {
             return
         }
         val s = t.snap(f.pt) ?: return; val fast = (f.speed ?: 0f) > 4.2f; val from = Geo.meters(f.pt, l.from.pt)
+        // On le croyait arrivé à l'arrêt, sans position pour le savoir : il marche encore.
+        if (guessed && !fast && f.accuracy <= 50 && from > 200 && s.along < 130) { go(leg - 1); locate(f); return }
         if (!riding) {
             if (s.off < 160 && s.along > 130 && (fast || s.along > 350)) { riding = true; along = s.along; missed = false; overdue = false }
             else if (from < 130 && !fast) { if (stayed == 0L) stayed = f.at; missed = l.live && f.at > l.start + 80_000; overdue = !l.live && f.at > l.start + 240_000 } else if (from > 130) stayed = 0
@@ -146,10 +154,16 @@ class Guidance(start: Journey, private val pace: Pace = Pace.NORMAL) {
 
     private fun fresh(now: Long) = fix?.let { now - it.at < 45_000 && it.accuracy < 200 } == true
 
+    /**
+     * Le GPS se tait presque toujours en entrant dans une station, et dans les couloirs d'une correspondance : le guidage ne reste pas à la
+     * porte. Sans aucune position depuis le début de cette marche, l'horaire la mène ; sinon, elle a continué au même pas.
+     */
+    private fun walked(l: Leg, now: Long): Boolean { val f = good; if (f == null || f.at < l.start) return now > l.end + 30_000; val quiet = (now - f.at) / 1_000.0; return quiet > 45 && quiet > (track(leg).length - along) / pace.ms + 30 }
+
     fun tick(now: Long): Cue {
         // Sans position, l'horloge fait avancer.
         var guard = 0
-        while (!done && guard++ < 12) { val l = journey.legs[leg]; if (fresh(now) || abs(now - l.end) > 6 * 3_600_000L && now < l.end) break; if (l.ride && !riding && now > l.start + 25_000) { riding = true; along = 0.0; continue }; if (l.ride && riding && now > l.end + 20_000 || !l.ride && fix == null && now > l.end + 30_000) { go(leg + 1); continue }; break }
+        while (!done && guard++ < 12) { val l = journey.legs[leg]; if (fresh(now) || abs(now - l.end) > 6 * 3_600_000L && now < l.end) break; if (l.ride && !riding && now > l.start + 25_000) { riding = true; along = 0.0; continue }; if (l.ride && riding && now > l.end + 20_000) { go(leg + 1); continue }; if (!l.ride && walked(l, now)) { go(leg + 1); guessed = good != null && now0?.ride == true; continue }; break }
         val j = journey; val end = j.end; val whole = (j.end - j.start).coerceAtLeast(1)
         if (done) return Cue(j.legs.lastIndex, Phase.DONE, tr("Vous êtes arrivé", "You have arrived"), j.legs.last().to.name, arrive = end, progress = 1f, here = fix?.pt, say = tr("Vous êtes arrivé.", "You have arrived."), key = "fin", located = fresh(now))
         val l = j.legs[leg]; val here = fix?.pt; val known = fresh(now)
@@ -169,7 +183,7 @@ class Guidance(start: Journey, private val pace: Pace = Pace.NORMAL) {
         val after = when { step != null && second != null -> After(tr("Puis ", "Then ") + way(second.turn) + if (second.street.isEmpty()) "" else ", ${second.street}", second.turn); next != null -> After(tr("Puis ", "Then ") + next.line!!.words() + tr(" à ", " at ") + next.leaves, line = next.line); step != null -> After(tr("Puis vous y êtes", "Then you are there"), Turn.ARRIVE); else -> null }
         // Deux virages collés s'annoncent ensemble : le second viendrait trop tard.
         val chain = if (step != null && second != null && second.at - step.at < 45) tr(" Puis ", " Then ") + way(second.turn) + "." else ""
-        val say = when { off >= 3 -> null; d != null && d <= 14 -> verb(step.turn) + (if (step.street.isEmpty()) "." else ", ${step.street}.") + chain; d != null && d <= 45 -> tr("Dans ${d / 10 * 10} mètres, ", "In ${d / 10 * 10} metres, ") + verb(step.turn).replaceFirstChar { it.lowercase() } + (if (step.street.isEmpty()) "." else ", ${step.street}.") + chain; left < 40 -> tr("Vous arrivez à ", "You are reaching ") + goalText + "."; else -> tr("Marchez jusqu'à ", "Walk to ") + goalText + "." + (next?.let { " " + Words.cap(it.line!!.words()) + tr(" à ", " at ") + spoken(it.start) + "." } ?: "") }
+        val say = when { off >= 3 -> null; d != null && d <= 14 -> verb(step.turn) + (if (step.street.isEmpty()) "." else ", ${step.street}.") + chain; d != null && d <= 45 -> tr("Dans ${d / 10 * 10} mètres, ", "In ${d / 10 * 10} metres, ") + verb(step.turn).replaceFirstChar { it.lowercase() } + (if (step.street.isEmpty()) "." else ", ${step.street}.") + chain; left < 40 -> tr("Vous arrivez à ", "You are reaching ") + goalText + "."; else -> tr("Marchez jusqu'à ", "Walk to ") + goalText + "." + (next?.let { " " + Words.cap(it.line!!.words()) + tr(" à ", " at ") + spoken(it.start, it.from.clock) + "." } ?: "") }
         val key = when { d != null && d <= 14 -> "ici$leg-${step.at}"; d != null && d <= 45 -> "tourne$leg-${step.at}"; left < 40 -> "bout$leg"; else -> "marche$leg" }
         return Cue(leg, Phase.WALK, if (d != null) verb(step.turn) else tr("Tout droit jusqu'à ", "Straight on to ") + goalText, if (d != null) step.street.ifEmpty { tr("vers ", "towards ") + goalText } else street, step?.turn ?: Turn.STRAIGHT, d ?: left.toInt(), step?.street.orEmpty(), until = goal, arrive = arrive, metersLeft = left.toInt(), progress = prog,
             here = if (off == 0 && known) t.at(along) else fix?.pt, heading = t.heading(along), along = along, off = astray, margin = margin, say = say, key = key, located = known, after = after)
@@ -188,13 +202,16 @@ class Guidance(start: Journey, private val pace: Pace = Pace.NORMAL) {
     private fun ride(l: Leg, now: Long, end: Long, whole: Long, known: Boolean): Cue {
         val calls = l.calls.ifEmpty { listOf(l.from, l.to) }; val t = track(leg); val last = calls.lastIndex
         val byTime = calls.indexOfFirst { (it.arr ?: it.dep ?: Long.MAX_VALUE) > now }.let { if (it < 1) if (now >= l.end) last else 1 else it }
-        val byPlace = if (known && along > 0) { var from = 0.0; var n = last; for (i in 1..last) { val s = t.snap(calls[i].pt, from) ?: continue; from = s.along; if (s.along > along + 45) { n = i; break } }; n } else null
+        val marks = marks(leg, calls); val byPlace = if (known && along > 0) (1..last).firstOrNull { marks[it] > along + 45 } ?: last else null
         val n = byPlace ?: byTime; val left = last - n + 1; val next = journey.legs.drop(leg + 1).firstOrNull { it.ride }; val stop = l.to.name
         val then = next?.let { tr("Correspondance ", "Change to ") + it.line!!.words() } ?: l.exit?.let { tr("Sortie ", "Exit ") + it.words() }
         val part = if (byPlace != null && t.length > 0) along / t.length else ((now - l.start).toDouble() / (l.end - l.start).coerceAtLeast(1)).coerceIn(0.0, 1.0)
+        // Un dernier tronçon de vingt minutes : la consigne, donnée en quittant l'arrêt d'avant, se redit juste avant d'arriver.
+        val span = l.end - (calls.getOrNull(last - 1)?.let { it.dep ?: it.arr } ?: l.start); val gap = if (last > 0) marks[last] - marks[last - 1] else 0.0
+        val soon = left <= 1 && span >= 240_000 && (if (byPlace != null && gap > 0) (marks[last] - along) / gap * span else (l.end - now).toDouble()) < 80_000
         val title = when { left <= 1 -> tr("Descendez au prochain arrêt", "Get off at the next stop"); else -> tr("Descendez dans $left arrêts", "Get off in $left stops") }
-        val say = when { left <= 1 -> tr("Descendez au prochain arrêt, $stop.", "Get off at the next stop, $stop.") + (then?.let { " $it." } ?: ""); left == 2 -> tr("Descendez dans deux arrêts, à $stop.", "Get off in two stops, at $stop."); else -> tr("Descendez à $stop, dans $left arrêts.", "Get off at $stop, in $left stops.") }
-        return Cue(leg, Phase.RIDE, title, "$stop · ${l.reaches}", nextStop = calls[n], hops = left, until = l.end, arrive = end, progress = share(l, part, whole), here = if (known) fix?.pt else t.at(t.length * part), heading = t.heading(t.length * part), along = along, say = say, key = "route$leg" + if (left <= 1) "c" else if (left == 2) "b" else "a", located = known,
+        val say = when { left <= 1 -> (if (soon) tr("Préparez-vous à descendre, $stop.", "Get ready to get off, $stop.") else tr("Descendez au prochain arrêt, $stop.", "Get off at the next stop, $stop.")) + (then?.let { " $it." } ?: ""); left == 2 -> tr("Descendez dans deux arrêts, à $stop.", "Get off in two stops, at $stop."); else -> tr("Descendez à $stop, dans $left arrêts.", "Get off at $stop, in $left stops.") }
+        return Cue(leg, Phase.RIDE, title, "$stop · ${l.reaches}", nextStop = calls[n], hops = left, until = l.end, arrive = end, progress = share(l, part, whole), here = if (known) fix?.pt else t.at(t.length * part), heading = t.heading(t.length * part), along = along, say = say, key = "route$leg" + if (soon) "d" else if (left <= 1) "c" else if (left == 2) "b" else "a", located = known,
             after = next?.let { After(tr("Puis ", "Then ") + it.line!!.words() + tr(" vers ", " towards ") + it.toward, line = it.line) } ?: l.exit?.let { After(tr("Puis sortie ", "Then exit ") + it.words(), exit = true) } ?: journey.legs.getOrNull(leg + 1)?.takeIf { !it.ride && it.meters > 30 }?.let { After(tr("Puis ", "Then ") + Geo.words(it.meters) + tr(" à pied", " on foot"), Turn.STRAIGHT) })
     }
 

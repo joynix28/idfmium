@@ -57,7 +57,7 @@ class HomePage : Page(), HomeActions {
         Seen(mine.lines) { if (mine.lines.isNotEmpty()) while (true) { attempt { Graph.repo.traffic(only = mine.lines.mapNotNull { Book[it] }) }.onSuccess { t -> val n = System.currentTimeMillis(); alerts = mine.lines.mapNotNull { id -> Book[id]?.let { l -> state(t, id, n)?.takeIf { it.level <= Level.DISTURBED }?.let { l to it } } } }; delay(120_000) } }
         LaunchedEffect(Unit) { update = io.github.joynix28.around.system.Updates.check()?.version }
         // Mode simple : ses trajets, ses arrêts, et les deux arrêts les plus proches. Rien d'autre.
-        Vehicles(prefs.mapVehicles && !prefs.simple)
+        Vehicles(prefs.mapVehicles && !prefs.simple && (!sheet.top || Ui.wide))
         val s = HomeState(mine, trips, watches, if (prefs.simple) around.take(2) else around, aroundNow, going?.journey, going?.cue, from != null, prefs.ai && !prefs.simple, !Graph.repo.prim.ready && from.let { it == null || Geo.inIdf(it) }, update.takeIf { !prefs.simple }, remember(Phone.turn) { io.github.joynix28.around.system.Move.here(Graph.app) }, alerts)
         Box(Modifier.fillMaxSize()) {
             Sheet(sheet, { h -> listOf(150.dp + pad.calculateBottomPadding(), h * 0.56f, h - pad.calculateTopPadding() - 10.dp) }, onVisible = { chart.bottom = it }) {
@@ -68,12 +68,14 @@ class HomePage : Page(), HomeActions {
         }
     }
 
-    /** Tout ce qui roule dans le cadre, en une seule demande, puis avancé seconde par seconde. */
+    /** Tout ce qui roule dans le cadre, en une seule demande, puis avancé seconde par seconde. Rien ne se cherche quand le panneau cache toute la carte. */
     @Composable
     private fun Vehicles(on: Boolean) {
-        Seen(on) { if (!on) { chart.vehicles = emptyList(); return@Seen }
-            launch { snapshotFlow { chart.seen }.collectLatest { v -> if (v == null || v.zoom < 12.2) { fleet = null; chart.vehicles = emptyList(); return@collectLatest }; delay(350); while (true) { attempt { Graph.repo.moving(v.a, v.b, v.zoom) }.onSuccess { l -> fleet = Fleet(l) }; delay(50_000) } } }
-            while (true) { val l = fleet; val t = System.currentTimeMillis(); if (l != null) chart.vehicles = withContext(Dispatchers.Default) { l.at(t).sortedBy { it.line.mode.ordinal }.take(140) }; delay(1_000) }
+        Seen(on) { if (!on) { fleet = null; chart.vehicles = emptyList(); return@Seen }
+            launch { snapshotFlow { chart.seen }.collectLatest { v -> if (v == null || v.zoom < 12.2) { fleet = null; chart.vehicles = emptyList(); return@collectLatest }; delay(350)
+                // Un échec se retente vite : une carte vide pendant une minute passerait pour une ville sans bus.
+                while (true) { val f = attempt { Graph.repo.fleet(v.a, v.b, v.zoom) }.onSuccess { fleet = it }.getOrNull(); delay(if (f == null) 8_000 else (f.made + 50_000 - System.currentTimeMillis()).coerceAtLeast(3_000)) } } }
+            while (true) { val l = fleet; val t = System.currentTimeMillis(); val v = chart.seen?.let { Area(it.a, it.b).wider(0.05) }; if (l != null) chart.vehicles = withContext(Dispatchers.Default) { l.at(t).filter { v == null || it.pt in v }.sortedBy { it.line.mode.ordinal }.take(140) }; delay(1_000) }
         }
     }
 

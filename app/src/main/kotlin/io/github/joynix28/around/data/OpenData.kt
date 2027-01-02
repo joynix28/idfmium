@@ -4,8 +4,9 @@ package io.github.joynix28.around.data
 import io.github.joynix28.around.core.*
 
 /** Les données ouvertes embarquées : tout ce que l'application sait sans réseau. Lues une fois, quand on en a besoin. */
-class OpenData(private val read: (String) -> Sequence<String>) {
-    init { Book.load(read("lignes.tsv")) }
+class OpenData private constructor(early: Boolean, private val read: (String) -> Sequence<String>) {
+    constructor(read: (String) -> Sequence<String>) : this(false, read)
+    init { Book.load(read("lignes.tsv"), early) }
     val stops by lazy { StopIndex(read("arrets.tsv")) }
     val stations by lazy { Stations(read("gares.tsv")) }
     val rails by lazy { Rails(read("rails.tsv")) }
@@ -55,7 +56,8 @@ class OpenData(private val read: (String) -> Sequence<String>) {
             val best = gates.minOf { away(goal, it) }; val near = if (link && !dead) gates else gates.filter { away(goal, it) <= best + if (link) 60 else 12 }
             return near.flatMap { g -> val p = if (fore) long - g else g; sizes.flatMap { s -> val t = minOf(s.toDouble(), long); val spare = long - t; (if (dead) listOf(0.0, minOf(30.0, spare)) else listOf(0.0, spare / 2, spare)).map { f -> ((p - f) / t).coerceIn(0.0, 1.0) } } } }
     }
-    private companion object { /** Un peu plus que la moitié : une voiture d'écart n'égare personne. */ const val HALF = 0.55 }
+    companion object { /** Un peu plus que la moitié : une voiture d'écart n'égare personne. */ private const val HALF = 0.55
+        /** À l'ouverture de l'application : les lignes se lisent à côté, pendant que l'écran se prépare. */ fun early(read: (String) -> Sequence<String>) = OpenData(true, read) }
     /** Ce que toutes ces places permettent de dire : un tiers du train, sinon une moitié, sinon rien. */
     private fun advice(l: List<Double>): Board? { val a = l.minOrNull() ?: return null; val b = l.max()
         return if (b <= 0.38) Board(zone = Board.Zone.FRONT) else if (a >= 0.62) Board(zone = Board.Zone.BACK) else if (a > 0.38 && b < 0.62) Board(zone = Board.Zone.MIDDLE) else if (b <= HALF) Board(zone = Board.Zone.FRONT, half = true) else if (a >= 1 - HALF) Board(zone = Board.Zone.BACK, half = true) else null }

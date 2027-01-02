@@ -35,6 +35,7 @@ Change to␣	Overstap op␣
 Exit␣	Uitgang␣
 Get off at the next stop	Stap uit bij de volgende halte
 Get off in {1} stops	Stap over {1} haltes uit
+Get ready to get off, {1}.	Maak je klaar om uit te stappen, {1}.
 Get off at the next stop, {1}.	Stap uit bij de volgende halte, {1}.
 Get off in two stops, at {1}.	Stap over twee haltes uit, bij {1}.
 Get off at {1}, in {2} stops.	Stap uit bij {1}, over {2} haltes.
@@ -422,6 +423,7 @@ network	netwerk
 networks	netwerken
 Right now	Op dit moment
 Other lines	Andere lijnen
+This vehicle has left mainland France.	Dit voertuig heeft Europees Frankrijk verlaten.
 This vehicle has finished its trip.	Dit voertuig heeft zijn rit beëindigd.
 Location unknown: touch to choose a start.	Locatie onbekend: tik om een vertrekpunt te kiezen.
 Point on the map	Punt op de kaart
@@ -731,6 +733,7 @@ stop before you	halte voor jou
 stops before you	haltes voor jou
 ␣(skipped)	␣(stopt niet)
 Follow it on the map	Volgen op de kaart
+See its route on the map	De route op de kaart bekijken
 Travel with this one	Met deze reizen
 See the line	De lijn bekijken
 Whole day	De hele dag
@@ -744,7 +747,7 @@ Aerial photos taken between 1950 and 1965, with today's lines.	Luchtfoto's van 1
 Army map drawn from 1820 to 1866, with today's lines.	Stafkaart getekend van 1820 tot 1866, met de lijnen van nu.
 Maps:␣	Kaarten:␣
 Metro, RER, train and tram lines	Metro-, RER-, trein- en tramlijnen
-Positions computed from live times	Posities berekend uit de live tijden
+In mainland France, from live times	In Europees Frankrijk, uit de live tijden
 Buildings in relief	Gebouwen in reliëf
 Shared bikes	Deelfietsen
 Vélib', V'Lille, vélo STAR… around the centre of the map	Vélib', V'Lille, vélo STAR… rond het midden van de kaart
@@ -885,6 +888,7 @@ Ride␣	Fietsen:␣
 Walk␣	Lopen:␣
 ␣· {1} early	␣· {1} van tevoren
 Show the streets	De straten tonen
+Live vehicles are only shown in mainland France.	Live voertuigen zijn alleen te zien in Europees Frankrijk.
 Stop following it	Niet meer volgen
 View from above	Van boven
 On board	Aan boord
@@ -899,6 +903,7 @@ vehicles running	voertuigen onderweg
 , {1} of them live	, waarvan {1} live
 Live	Live
 The list	De lijst
+Back to France	Terug naar Frankrijk
 Another line	Andere lijn
 One line	Eén lijn
 Touch a vehicle to follow it. Positions computed from its times; faded: no live news.	Tik op een voertuig om het te volgen. Plaats berekend uit de tijden; bleek: geen live nieuws.
@@ -1059,7 +1064,7 @@ Last	Laatste
 Services	Ritten
 By day, one every {1} min or so	Overdag ongeveer om de {1} min
 By day, one every {1} to {2} min	Overdag om de {1} tot {2} min
-Metros, RER, trains, trams and buses moving on the map	Metro's, RER, treinen, trams en bussen die over de kaart rijden
+Metros, RER, trains, trams and buses of France, moving on the map	Metro's, RER, treinen, trams en bussen van Frankrijk, die over de kaart rijden
 Find a line	Een lijn zoeken
 The key is needed here	Hier is de sleutel nodig
 Network status comes from Île-de-France Mobilités. Add your key, it is free.	De toestand van het netwerk komt van Île-de-France Mobilités. Voeg je sleutel toe, hij is gratis.
@@ -1077,6 +1082,7 @@ normal service	normale dienst
 See on the map	Bekijk op de kaart
 Follow this line	Deze lijn volgen
 Remove from my lines	Uit mijn lijnen halen
+Stops	Haltes
 Maps	Kaarten
 Times	Tijden
 Traffic and live vehicles come from Île-de-France Mobilités. Add your key, it is free.	Verkeer en live voertuigen komen van Île-de-France Mobilités. Voeg je sleutel toe, hij is gratis.
@@ -1084,6 +1090,7 @@ Coming up	Binnenkort
 Lifts out of order	Defecte liften
 ␣· positions estimated from live times,␣	␣· posities geschat uit de live tijden,␣
 Watch them move on the map	Zie ze rijden op de kaart
+See the line on the map	De lijn op de kaart bekijken
 Map unavailable	Kaart niet beschikbaar
 Stops unavailable	Haltes niet beschikbaar
 Pick a stop: its times, all day long, for the next thirty days.	Kies een halte: de tijden, de hele dag, voor de komende dertig dagen.

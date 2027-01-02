@@ -1,0 +1,7 @@
+# Ce que le téléphone peut traduire d'avance en code natif, au lieu de l'interpréter aux premières ouvertures : l'application elle-même,
+# la lecture des réponses, et la carte. Compose apporte déjà sa propre liste.
+HSPLio/github/joynix28/around/**->**(**)**
+Lio/github/joynix28/around/**
+HSPLkotlinx/serialization/json/**->**(**)**
+HSPLkotlinx/coroutines/**->**(**)**
+HSPLorg/maplibre/android/**->**(**)**

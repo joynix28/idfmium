@@ -53,6 +53,7 @@
         android:resizeableActivity="true"
         android:supportsRtl="true"
         android:theme="@style/Around"
+        android:usesCleartextTraffic="false"
         tools:targetApi="36">
 
         <activity

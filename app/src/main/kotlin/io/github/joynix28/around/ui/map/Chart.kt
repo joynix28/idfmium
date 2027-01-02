@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.joynix28.around.Graph
 import io.github.joynix28.around.core.*
 import io.github.joynix28.around.data.MapStyle
+import io.github.joynix28.around.data.Ride
 import io.github.joynix28.around.net.Http
 import io.github.joynix28.around.net.Open
 import io.github.joynix28.around.net.Places
@@ -34,6 +35,7 @@ import io.github.joynix28.around.widget.Ink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
@@ -52,6 +54,7 @@ import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.*
 import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import kotlin.math.cos
 
@@ -65,6 +68,7 @@ class Chart {
     var journey by mutableStateOf<Journey?>(null)
     var cue by mutableStateOf<Cue?>(null)
     var vehicles by mutableStateOf<List<Vehicle>>(emptyList()); /** Celui que l'on suit : les autres pâlissent. */ var chosen by mutableStateOf<String?>(null)
+    /** Celui qui glisse d'une place à la suivante, avec ou sans la carte. */ var ride by mutableStateOf<Ride?>(null)
     var me by mutableStateOf<Fix?>(null)
     var heading by mutableStateOf<Float?>(null)
     var pin by mutableStateOf<Place?>(null)
@@ -87,7 +91,7 @@ class Chart {
     var note by mutableIntStateOf(0)
     var bearing by mutableFloatStateOf(0f)
     var onStop: (Place) -> Unit = {}; var onVehicle: (Vehicle) -> Unit = {}; var onPoint: (Pt) -> Unit = {}; var onPoi: (Place) -> Unit = {}
-    fun clear() { chosen = null; journey = null; cue = null; vehicles = emptyList(); pin = null; line = null; shape = emptyList(); stops = emptyList(); docks = emptyList() }
+    fun clear() { chosen = null; ride = null; journey = null; cue = null; vehicles = emptyList(); pin = null; line = null; shape = emptyList(); stops = emptyList(); docks = emptyList() }
     fun go(p: Pt, zoom: Double = 15.0, quick: Boolean = false) { free = false; aim = Aim(listOf(p), zoom, quick) }
     fun fit(l: List<Pt>, quick: Boolean = false) { free = false; if (l.isNotEmpty()) aim = Aim(l, quick = quick) }
 }
@@ -138,13 +142,14 @@ private const val NONE = """{"type":"FeatureCollection","features":[]}"""
 private fun css(c: Int) = "#%06X".format(c and 0xFFFFFF)
 /** La nuit, une ligne presque noire s'éclaircit : sur la carte aussi, elle se voit. */
 private fun css(c: Int, night: Boolean) = css(if (night) Tint.on(c, 0xFF101822.toInt()) else c)
-private fun num(d: Double) = "%.6f".format(java.util.Locale.ROOT, d)
-private fun point(p: Pt) = """{"type":"Point","coordinates":[${num(p.lon)},${num(p.lat)}]}"""
-private fun path(l: List<Pt>) = """{"type":"LineString","coordinates":[${l.joinToString(",") { "[${num(it.lon)},${num(it.lat)}]" }}]}"""
-private fun quote(s: String) = kotlinx.serialization.json.JsonPrimitive(s).toString()
+private fun spot(p: Pt) = "[${Geo.six(p.lon)},${Geo.six(p.lat)}]"
+private fun point(p: Pt) = """{"type":"Point","coordinates":${spot(p)}}"""
+private fun path(l: List<Pt>) = """{"type":"LineString","coordinates":[${l.joinToString(",") { spot(it) }}]}"""
+private fun quote(s: String) = if (s.none { it < ' ' || it == '"' || it == '\\' }) "\"$s\"" else kotlinx.serialization.json.JsonPrimitive(s).toString()
 private fun feature(g: String, vararg p: Pair<String, Any>) = """{"type":"Feature","geometry":$g,"properties":{${p.joinToString(",") { (k, v) -> "${quote(k)}:${if (v is Number) v else quote("$v")}" }}}}"""
 private fun set(l: List<String>) = """{"type":"FeatureCollection","features":[${l.joinToString(",")}]}"""
-private fun Style.put(id: String, json: String) { (getSource(id) as? GeoJsonSource)?.setGeoJson(json) }
+/** Un fond remplacé pendant que l'on dessinait ne reçoit plus rien : le suivant aura tout. */
+private fun Style.put(id: String, json: String) { if (isFullyLoaded) (getSource(id) as? GeoJsonSource)?.setGeoJson(json) }
 
 // --- Dessins posés sur la carte
 
@@ -189,6 +194,8 @@ private fun name(l: Line) = "v:${l.name.replace("|", "")}|${l.mode.ordinal}|${l.
 
 private fun dress(c: Context, s: Style, dark: Boolean, vector: Boolean, font: String) {
     for (i in listOf("reseau", "ailleurs", "gares", "arrets", "trajet", "etapes", "plaques", "velos", "vehicules", "but", "cercle", "moi", "virage", "pointe")) s.addSource(GeoJsonSource(i, NONE))
+    // Celui que l'on suit se pose à l'image même où la carte bouge : sinon il tremblerait au milieu de l'écran.
+    s.addSource(GeoJsonSource("suivi", NONE, GeoJsonOptions().withSynchronousUpdate(true)))
     val skin = if (dark) Night else Day; val halo = if (dark) "#0C1219" else "#FFFFFF"; val ink = if (dark) "#E4EAF3" else "#1E2D42"; val blue = if (dark) "#5B95FF" else "#1D5FD6"
     // Nos lignes passent sous les noms : ceux de notre plan, ou les derniers calques d'un autre.
     val names = if (!vector) null else s.getLayer("eau-nom")?.id ?: s.layers.let { l -> l.getOrNull(l.indexOfLast { it !is SymbolLayer } + 1)?.id }
@@ -219,8 +226,7 @@ private fun dress(c: Context, s: Style, dark: Boolean, vector: Boolean, font: St
     s.addLayer(SymbolLayer("plaques", "plaques").withProperties(iconImage(get("icon")), iconAllowOverlap(false), iconPadding(4f)))
     // Un véhicule se voit toujours, même sur un nom ou un autre véhicule.
     val always = arrayOf(iconOpacity(get("o")), iconAllowOverlap(true), iconIgnorePlacement(true), iconSize(interpolate(linear(), zoom(), stop(7, 0.42f), stop(10, 0.56f), stop(14, 0.8f), stop(16, 1f))))
-    s.addLayer(SymbolLayer("vehicules-sens", "vehicules").withProperties(iconImage(get("nose")), iconRotate(get("cap")), iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP), *always))
-    s.addLayer(SymbolLayer("vehicules", "vehicules").withProperties(iconImage(get("icon")), *always))
+    for (n in listOf("vehicules", "suivi")) { s.addLayer(SymbolLayer("$n-sens", n).withProperties(iconImage(get("nose")), iconRotate(get("cap")), iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP), *always)); s.addLayer(SymbolLayer(n, n).withProperties(iconImage(get("icon")), *always)) }
     s.addLayer(SymbolLayer("but", "but").withProperties(iconImage(get("icon")), iconAnchor(Property.ICON_ANCHOR_BOTTOM), iconAllowOverlap(true), iconIgnorePlacement(true)))
     s.addLayer(SymbolLayer("moi-sens", "moi").withProperties(iconImage("cone"), iconRotate(get("cap")), iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP), iconAllowOverlap(true), iconIgnorePlacement(true)).withFilter(all(has("cap"), eq(get("nav"), literal(0)))))
     s.addLayer(CircleLayer("moi-b", "moi").withProperties(circleColor("#FFFFFF"), circleRadius(10.5f), circleStrokeColor("#00000022"), circleStrokeWidth(1f)).withFilter(eq(get("nav"), literal(0))))
@@ -235,7 +241,21 @@ private fun network(only: String?, night: Boolean): String { network?.takeIf { i
     val ids = if (only != null) listOf(only) else r.lines.filter { id -> Book[id]?.let { !Book.regional(it) && Book.open(it) } == true }.sortedByDescending { Book[it]!!.mode.ordinal }
     return set(ids.flatMap { id -> val l = Book[id]!!; r.segments(id).map { feature(path(it), "color" to css(l.color, night)) } }).also { network = Triple(only, night, it) } }
 
-private fun circle(p: Pt, m: Double): String { val k = cos(Math.toRadians(p.lat)); return """{"type":"Polygon","coordinates":[[${(0..36).joinToString(",") { val a = Math.toRadians(it * 10.0); "[${num(p.lon + Math.sin(a) * m / 111_320 / k)},${num(p.lat + Math.cos(a) * m / 111_320)}]" }}]]}""" }
+private fun circle(p: Pt, m: Double): String { val k = cos(Math.toRadians(p.lat)); return """{"type":"Polygon","coordinates":[[${(0..36).joinToString(",") { val a = Math.toRadians(it * 10.0); spot(Pt(p.lat + Math.cos(a) * m / 111_320, p.lon + Math.sin(a) * m / 111_320 / k)) }}]]}""" }
+
+/** Un véhicule, à cette place. @param o à quel point on le voit. */
+private fun dot(v: Vehicle, p: Pt, cap: Double, o: Double) = feature(point(p), "icon" to name(v.line), "nose" to "n:${v.line.color}", "cap" to cap.toInt(), "o" to o)
+
+/** L'œil de la carte, quand elle suit un véhicule : il rejoint sa place en douceur, d'où qu'il parte. */
+private class Eye(val pt: Pt, val zoom: Double, val up: Double, val tilt: Double, val pad: List<Double>) {
+    /** Un pas vers [o] : [k] du chemin qui reste. */
+    fun near(o: Eye, k: Double): Eye { fun m(a: Double, b: Double): Double { return a + (b - a) * k }; return Eye(Pt(m(pt.lat, o.pt.lat), m(pt.lon, o.pt.lon)), m(zoom, o.zoom), Geo.swing(up, o.up, k), m(tilt, o.tilt), pad.zip(o.pad) { x, y -> m(x, y) }) }
+    /** Trop loin pour y glisser : on y serait dans une heure, ou à travers des cartes vides. */
+    fun far(o: Eye) = Math.abs(zoom - o.zoom) > 3 || Geo.meters(pt, o.pt) > 1e8 * cos(Math.toRadians(pt.lat)) / Math.pow(2.0, minOf(zoom, o.zoom))
+    fun same(o: Eye) = Geo.meters(pt, o.pt) < 0.04 && Math.abs(zoom - o.zoom) < 0.001 && Geo.turn(up, o.up) < 0.05 && Math.abs(tilt - o.tilt) < 0.05 && pad.zip(o.pad).all { (a, b) -> Math.abs(a - b) < 0.5 }
+    val camera: CameraPosition get() = CameraPosition.Builder().target(LatLng(pt.lat, pt.lon)).zoom(zoom).bearing(up).tilt(tilt).padding(pad[0], pad[1], pad[2], pad[3]).build()
+    companion object { fun of(c: CameraPosition): Eye? = c.target?.let { t -> Eye(Pt(t.latitude, t.longitude), c.zoom, c.bearing, c.tilt, c.padding?.toList()?.takeIf { it.size == 4 } ?: listOf(0.0, 0.0, 0.0, 0.0)) } }
+}
 
 /** Un fond sombre, où l'on écrit en clair : une photo aérienne l'est même de jour, la carte d'état-major jamais. */
 fun MapStyle.night(dark: Boolean, land: String) = if (land != "FR" && this != MapStyle.SATELLITE) dark else when (this) { MapStyle.SATELLITE, MapStyle.PAST -> true; MapStyle.OLD -> false; else -> dark }
@@ -257,9 +277,11 @@ fun ChartView(s: Chart, modifier: Modifier = Modifier, texture: Boolean = true) 
         view.getMapAsync { m ->
             map = m; view.addOnStyleImageMissingListener { id -> if (':' in id) runCatching { val x = m.style; if (x != null) art(c, id, night)?.let { x.addImage(id, it) } } }; m.uiSettings.apply { attributionGravity = Gravity.TOP or Gravity.START; isRotateGesturesEnabled = true; isTiltGesturesEnabled = true }
             fun tell() { val b = runCatching { m.projection.visibleRegion.latLngBounds }.getOrNull() ?: return; val p = m.cameraPosition; p.target?.let { s.seen = Seen(Pt(b.latitudeSouth, b.longitudeWest), Pt(b.latitudeNorth, b.longitudeEast), Pt(it.latitude, it.longitude), p.zoom) }; s.bearing = p.bearing.toFloat() }
-            m.addOnCameraIdleListener { s.moving = false; s.frame++; tell() }; m.addOnCameraMoveStartedListener { r -> s.moving = true; if (r == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) s.free = true }; m.addOnCameraMoveListener { s.frame++; s.bearing = m.cameraPosition.bearing.toFloat() }
+            // Quand la carte suit un véhicule, elle s'arrête trente fois par seconde : ce qu'elle montre ne se redit que de temps en temps.
+            var told = 0L; m.addOnCameraIdleListener { s.moving = false; s.frame++; val t = android.os.SystemClock.uptimeMillis(); if (s.ride?.zoom == null || s.free || t - told > 700) { told = t; tell() } }
+            m.addOnCameraMoveStartedListener { r -> s.moving = true; if (r == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) s.free = true }; m.addOnCameraMoveListener { s.frame++; val b = m.cameraPosition.bearing.toFloat(); if (Math.abs(b - s.bearing) > 0.5f) s.bearing = b }
             m.addOnMapClickListener { p -> val at = m.projection.toScreenLocation(p); val r = 22 * c.resources.displayMetrics.density; fun far(q: Pt): Float { val x = m.projection.toScreenLocation(LatLng(q.lat, q.lon)); return (x.x - at.x) * (x.x - at.x) + (x.y - at.y) * (x.y - at.y) }
-                val v = s.vehicles.map { it to far(it.pt) }.filter { it.second < r * r }.minByOrNull { it.second }; val box = RectF(at.x - r, at.y - r, at.x + r, at.y + r)
+                val now = System.currentTimeMillis(); val v = (s.vehicles.map { it to far(it.pt) } + listOfNotNull(s.ride?.let { it.a to far(it.pt(now)) })).filter { it.second < r * r }.minByOrNull { it.second }; val box = RectF(at.x - r, at.y - r, at.x + r, at.y + r)
                 val f = runCatching { m.queryRenderedFeatures(box, "gares", "arrets", "gares-point", "ailleurs", "ailleurs-point") }.getOrDefault(emptyList()).mapNotNull { x -> val id = x.getStringProperty("id"); Graph.open.stops.find(id)?.let(Graph.open.stops::place) ?: s.others.firstOrNull { it.key == id } }.map { it to far(it.pt) }.minByOrNull { it.second }
                 val poi = runCatching { m.queryRenderedFeatures(RectF(at.x - r / 2, at.y - r / 2, at.x + r / 2, at.y + r / 2), "lieu0", "lieu1", "lieu2") }.getOrDefault(emptyList()).firstOrNull { it.hasProperty("name") }
                 when { v != null && (f == null || v.second <= f.second) -> s.onVehicle(v.first); f != null -> s.onStop(f.first); poi != null -> { val g = poi.geometry() as? org.maplibre.geojson.Point; s.onPoi(Place(poi.getStringProperty("name"), "", g?.latitude() ?: p.latitude, g?.longitude() ?: p.longitude, Kind.POI)) } }; true }
@@ -297,13 +319,26 @@ fun ChartView(s: Chart, modifier: Modifier = Modifier, texture: Boolean = true) 
             val stations = withContext(Dispatchers.Default) { Graph.open.stations.inside(v.a, v.b, if (v.zoom < 11) 90 else 40) }; val idf = withContext(Dispatchers.Default) { Graph.open.stops.near(v.centre, 3_000.0, 1).isNotEmpty() }
             if (v.zoom < 14.2 || idf) { show(stations); return@collectLatest }
             if (s.others.isEmpty()) show(stations); delay(260); attempt { Open.stops(v.a, v.b) }.onSuccess { l -> show(l.take(400) + stations.filter { a -> l.none { it.modes.any { m -> m.heavy } && Geo.meters(it.pt, a.pt) < 500 } }) } } }
-    LaunchedEffect(style, s.journey, s.cue?.leg, s.cue?.along?.let { (it / 12).toInt() }) { val x = style ?: return@LaunchedEffect; val j = s.journey; if (j == null) { for (n in listOf("trajet", "etapes", "plaques")) x.put(n, NONE); return@LaunchedEffect }; val q = s.cue
-        val rides = j.legs.withIndex().filter { it.value.ride }
-        val all = withContext(Dispatchers.Default) { set(j.legs.flatMapIndexed { i, l -> val p = l.path.ifEmpty { if (l.ride) l.calls.map { it.pt }.ifEmpty { listOf(l.from.pt, l.to.pt) } else listOf(l.from.pt, l.to.pt) }; val w = if (l.ride) 0 else 1; val col = css(l.line?.color ?: 0, night); val past = q != null && i < q.leg
-            if (q != null && i == q.leg && !l.ride && q.along > 5) { val t = Track(p); listOf(feature(path(t.slice(0.0, q.along)), "walk" to w, "color" to col, "past" to 1), feature(path(t.slice(q.along, t.length)), "walk" to w, "color" to col, "past" to 0)) } else listOf(feature(path(p), "walk" to w, "color" to col, "past" to if (past) 1 else 0)) }) }
-        x.put("trajet", all); x.put("etapes", set(rides.flatMap { (i, l) -> val n = l.calls.lastIndex; l.calls.mapIndexed { k, y -> val end = k == 0 || k == n; feature(point(y.pt), "color" to css(l.line!!.color, night), "end" to (if (end) 1 else 0), "name" to (if (end) y.name else ""), "rank" to i) } }))
-        x.put("plaques", set(rides.mapNotNull { (_, l) -> val t = Track(l.path.ifEmpty { l.calls.map { it.pt } }); if (t.pts.size < 2) null else feature(point(t.at(t.length / 2)), "icon" to name(l.line!!)) })) }
-    LaunchedEffect(style, s.vehicles) { val x = style ?: return@LaunchedEffect; x.put("vehicules", set(s.vehicles.map { v -> feature(point(v.pt), "icon" to name(v.line), "nose" to "n:${v.line.color}", "cap" to v.heading.toInt(), "o" to (if (s.chosen != null) { if (v.id == s.chosen) 1.0 else 0.35 } else if (v.live) 1.0 else 0.7)) })) }
+    LaunchedEffect(style, s.journey, s.cue?.leg, s.cue?.along?.let { (it / 12).toInt() }) { val x = style ?: return@LaunchedEffect; val j = s.journey; if (j == null) { x.put("trajet", NONE); return@LaunchedEffect }; val q = s.cue
+        x.put("trajet", withContext(Dispatchers.Default) { set(j.legs.flatMapIndexed { i, l -> val p = l.path.ifEmpty { if (l.ride) l.calls.map { it.pt }.ifEmpty { listOf(l.from.pt, l.to.pt) } else listOf(l.from.pt, l.to.pt) }; val w = if (l.ride) 0 else 1; val col = css(l.line?.color ?: 0, night); val past = q != null && i < q.leg
+            if (q != null && i == q.leg && !l.ride && q.along > 5) { val t = Track(p); listOf(feature(path(t.slice(0.0, q.along)), "walk" to w, "color" to col, "past" to 1), feature(path(t.slice(q.along, t.length)), "walk" to w, "color" to col, "past" to 0)) } else listOf(feature(path(p), "walk" to w, "color" to col, "past" to if (past) 1 else 0)) }) }) }
+    // Ses arrêts et ses plaques ne changent pas à chaque pas.
+    LaunchedEffect(style, s.journey) { val x = style ?: return@LaunchedEffect; val j = s.journey; if (j == null) { for (n in listOf("etapes", "plaques")) x.put(n, NONE); return@LaunchedEffect }
+        val (stops, plates) = withContext(Dispatchers.Default) { val rides = j.legs.withIndex().filter { it.value.ride }
+            set(rides.flatMap { (i, l) -> val n = l.calls.lastIndex; l.calls.mapIndexed { k, y -> val end = k == 0 || k == n; feature(point(y.pt), "color" to css(l.line!!.color, night), "end" to (if (end) 1 else 0), "name" to (if (end) y.name else ""), "rank" to i) } }) to
+                set(rides.mapNotNull { (_, l) -> val t = Track(l.path.ifEmpty { l.calls.map { it.pt } }); if (t.pts.size < 2) null else feature(point(t.at(t.length / 2)), "icon" to name(l.line!!)) }) }
+        x.put("etapes", stops); x.put("plaques", plates) }
+    // Des centaines de véhicules, plusieurs fois par seconde : écrits à côté, et l'image d'après remplace celle qui n'a pas eu le temps de partir.
+    LaunchedEffect(style) { val x = style ?: return@LaunchedEffect; snapshotFlow { s.vehicles to s.chosen }.conflate().collect { (l, one) -> x.put("vehicules", withContext(Dispatchers.Default) { set(l.map { v -> dot(v, v.pt, v.heading, if (one != null) { if (v.id == one) 1.0 else 0.35 } else if (v.live) 1.0 else 0.7) }) }) } }
+    // Celui que l'on suit glisse, et la carte avec lui. Une image sur deux suffit à l'œil, et ménage la batterie ; à l'arrêt, plus rien ne se redessine.
+    val still by remember(s) { derivedStateOf { s.ride == null } }
+    LaunchedEffect(style, map, still) { val x = style ?: return@LaunchedEffect; val m = map ?: return@LaunchedEffect; if (still) { x.put("suivi", NONE); return@LaunchedEffect }
+        var last = 0L; var eye: Eye? = null; var drawn: Triple<String, Pt, Double>? = null
+        while (true) withFrameMillis { t -> val r = s.ride; if (r == null || style !== x || t - last < 28) return@withFrameMillis; val dt = if (last == 0L) 0L else t - last; last = t; val now = System.currentTimeMillis(); val p = r.pt(now); val cap = r.heading(now)
+            if (drawn?.let { (id, q, h) -> id == r.a.id && Geo.meters(p, q) < 0.04 && Geo.turn(h, cap) < 0.5 } != true) { drawn = Triple(r.a.id, p, cap); x.put("suivi", set(listOf(dot(r.a, p, cap, 1.0)))) }
+            if (r.zoom == null || s.free || view.height == 0) { eye = null; return@withFrameMillis }
+            val want = Eye(p, r.zoom, if (r.aboard) cap else 0.0, if (r.aboard) 58.0 else 0.0, listOf(s.left.toDouble(), s.top.coerceAtMost((view.height * 0.3f).toInt()).toDouble(), 0.0, s.bottom.coerceAtMost((view.height * 0.72f).toInt()).toDouble()))
+            val old = eye ?: Eye.of(m.cameraPosition); val new = if (old == null || old.far(want)) want else old.near(want, 1 - Math.exp(-dt / 140.0)); if (eye == null || !new.same(eye!!)) runCatching { m.moveCamera(CameraUpdateFactory.newCameraPosition(new.camera)) }; eye = new } }
     LaunchedEffect(style, s.docks) { val x = style ?: return@LaunchedEffect; x.put("velos", set(s.docks.map { d -> feature(point(Pt(d.lat, d.lon)), "icon" to "k:${d.bikes}") })) }
     // Nous : d'une position à l'autre sans saut, comme on marche. En guidage, une flèche dans le sens où l'on va.
     val shown = remember { arrayOfNulls<Pt>(1) }
@@ -319,7 +354,7 @@ fun ChartView(s: Chart, modifier: Modifier = Modifier, texture: Boolean = true) 
         val w = Track(l.path).bend(bend.second.toDouble()); val t = Track(w); if (t.length < 12) { x.put("virage", NONE); x.put("pointe", NONE) } else { x.put("virage", set(listOf(feature(path(w))))); x.put("pointe", set(listOf(feature(point(w.last()), "cap" to Geo.bearing(t.at((t.length - 7).coerceAtLeast(0.0)), w.last()).toInt())))) } }
     LaunchedEffect(style, s.pin, s.journey == null) { val x = style ?: return@LaunchedEffect; val j = s.journey; x.put("but", set(listOfNotNull(s.pin?.let { feature(point(it.pt), "icon" to "lieu") }, j?.legs?.last()?.to?.let { feature(point(it.pt), "icon" to "but") }))) }
 
-    LaunchedEffect(map, s.aim, s.bottom, s.top, s.left) { val m = map ?: return@LaunchedEffect; val a = s.aim ?: return@LaunchedEffect; if (s.free) return@LaunchedEffect; repeat(25) { if (view.width == 0) delay(40) }; val d = c.resources.displayMetrics.density; val tiny = io.github.joynix28.around.guide.Small.on; val e = ((if (tiny) 17 else 46) * d).toInt(); val h = view.height; val bottom = s.bottom.coerceAtMost((h * if (tiny) 0.2f else 0.72f).toInt()); val top = s.top.coerceAtMost((h * if (tiny) 0.55f else 0.3f).toInt())
+    LaunchedEffect(map, s.aim, s.bottom, s.top, s.left) { val m = map ?: return@LaunchedEffect; val a = s.aim ?: return@LaunchedEffect; if (s.free || s.ride?.zoom != null) return@LaunchedEffect; repeat(25) { if (view.width == 0) delay(40) }; val d = c.resources.displayMetrics.density; val tiny = io.github.joynix28.around.guide.Small.on; val e = ((if (tiny) 17 else 46) * d).toInt(); val h = view.height; val bottom = s.bottom.coerceAtMost((h * if (tiny) 0.2f else 0.72f).toInt()); val top = s.top.coerceAtMost((h * if (tiny) 0.55f else 0.3f).toInt())
         runCatching {
             val u = if (a.points.size == 1 || a.points.all { Geo.meters(it, a.points[0]) < 40 }) CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(a.points[0].lat, a.points[0].lon)).zoom(a.zoom).bearing(a.up ?: 0.0).tilt(a.tilt).padding(s.left.toDouble(), top.toDouble(), 0.0, bottom.toDouble()).build())
             else { m.moveCamera(CameraUpdateFactory.paddingTo(0.0, 0.0, 0.0, 0.0)); CameraUpdateFactory.newLatLngBounds(LatLngBounds.Builder().apply { a.points.forEach { include(LatLng(it.lat, it.lon)) } }.build(), 0.0, 0.0, s.left + e, top + e, e, bottom + e) }

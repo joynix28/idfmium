@@ -25,7 +25,10 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(s: Bundle?) {
-        super.onCreate(s); Graph.start(this); enableEdgeToEdge(); Phone.attach(this); Notices.channels(this)
+        super.onCreate(s); Graph.start(this)
+        // Le moteur de la carte est lourd : il se lit à côté, pendant que l'accueil se dessine.
+        if (!opened) Graph.scope.launch(kotlinx.coroutines.Dispatchers.Default) { runCatching { org.maplibre.android.LibraryLoader.load() } }
+        enableEdgeToEdge(); Phone.attach(this); Notices.channels(this)
         if (!Graph.store.prefs.value.welcomed && Nav.stack.isEmpty()) Nav.stack += (if (io.github.joynix28.around.system.Move.here(this)) MovePage() else WelcomePage()) else if (s == null) Nav.follow(intent)
         if (Graph.store.ongoing() != null) Guide.resume()
         // Ouverte par son icône, une seule fois : un widget, une notification ou un guidage en cours vont droit au but.

@@ -89,4 +89,6 @@ class Wake : BroadcastReceiver() {
             CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { try { withTimeoutOrNull(26_000) { attempt { f() } } } finally { Planner.set(c); runCatching { lock.release() }; runCatching { p.finish() } } } }
     }
 }
-class Boot : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { Graph.start(c); Planner.set(c); Wake.work(this, c) { Widgets.refresh(c, true) } } }
+class Boot : BroadcastReceiver() {
+    /** Seul le téléphone dit cela : n'importe quelle autre application peut frapper à cette porte, mais rien ne s'ouvre. */ private val known = setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED)
+    override fun onReceive(c: Context, i: Intent) { if (i.action !in known) return; Graph.start(c); Planner.set(c); Wake.work(this, c) { Widgets.refresh(c, true) } } }

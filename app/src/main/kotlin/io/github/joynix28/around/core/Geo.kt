@@ -8,6 +8,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 @Serializable
 data class Pt(val lat: Double, val lon: Double) {
@@ -18,6 +19,20 @@ data class Pt(val lat: Double, val lon: Double) {
 class Area(a: Pt, b: Pt) {
     val low = Pt(minOf(a.lat, b.lat), minOf(a.lon, b.lon)); val high = Pt(maxOf(a.lat, b.lat), maxOf(a.lon, b.lon)); val mid = Pt((a.lat + b.lat) / 2, (a.lon + b.lon) / 2)
     operator fun contains(p: Pt) = p.lat in low.lat..high.lat && p.lon in low.lon..high.lon
+    operator fun contains(o: Area) = o.low in this && o.high in this
+    /** Le même, plus large de chaque côté : [k] fois sa taille. */
+    fun wider(k: Double): Area { val h = (high.lat - low.lat) * k; val w = (high.lon - low.lon) * k; return Area(Pt(low.lat - h, low.lon - w), Pt(high.lat + h, high.lon + w)) }
+}
+
+/** Ce que dit un lien « geo: » venu d'une autre application. @param query ce qu'il faut chercher, quand il ne donne pas de place. */
+class GeoLink(val pt: Pt?, val name: String?, val query: String) {
+    companion object {
+        private val asked = Regex("q=([^&]+)"); private val label = Regex("\\(([^)]*)\\)"); private val pair = Regex("(-?\\d{1,3}\\.\\d+),\\s*(-?\\d{1,3}\\.\\d+)")
+        /** N'importe quelle page peut en écrire un : mal formé, il ne mène nulle part, et n'arrête rien. */
+        fun read(link: String): GeoLink { val s = link.take(2_000); val q = asked.find(s)?.groupValues?.get(1)?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }.orEmpty()
+            val p = (pair.find(q) ?: pair.find(s))?.let { Pt(it.groupValues[1].toDouble(), it.groupValues[2].toDouble()) }?.takeIf { it.valid && it.lat in -90.0..90.0 && it.lon in -180.0..180.0 }
+            return GeoLink(p, label.find(q)?.groupValues?.get(1)?.trim()?.take(120)?.ifEmpty { null }, q.trim().take(200)) }
+    }
 }
 
 object Geo {
@@ -26,7 +41,8 @@ object Geo {
     /** À vol d'oiseau, en mètres. Projection locale : juste à mieux d'un pour mille à l'échelle de la France. */
     fun meters(a: Pt, b: Pt): Double {
         val x = Math.toRadians(b.lon - a.lon) * cos(Math.toRadians((a.lat + b.lat) / 2))
-        return hypot(x, Math.toRadians(b.lat - a.lat)) * R
+        // Ce calcul est de tous les écrans, des milliers de fois : hypot, plus prudent, y coûterait sept fois une racine, pour le même résultat.
+        val y = Math.toRadians(b.lat - a.lat); return sqrt(x * x + y * y) * R
     }
 
     /** Cap de [a] vers [b], en degrés depuis le nord. */
@@ -40,6 +56,12 @@ object Geo {
         val la2 = asin(sin(la) * cos(d) + cos(la) * sin(d) * cos(t))
         return Pt(Math.toDegrees(la2), p.lon + Math.toDegrees(atan2(sin(t) * sin(d) * cos(la), cos(d) - sin(la) * sin(la2))))
     }
+
+    /** D'un cap à l'autre, par le plus court : [k] 0, le premier ; 1, le second. */
+    fun swing(a: Double, b: Double, k: Double): Double = (a + ((b - a + 540) % 360 - 180) * k + 360) % 360
+
+    /** Six décimales, dix centimètres, comme la carte les lit. Écrit chiffre à chiffre, sept fois plus vite qu'un format : mille bus en demandent deux mille à chaque instant. */
+    fun six(d: Double): String { val v = Math.round(abs(d) * 1e6); val r = (v % 1_000_000).toString(); val o = StringBuilder(12); if (d < 0 && v > 0) o.append('-'); o.append(v / 1_000_000).append('.'); repeat(6 - r.length) { o.append('0') }; return o.append(r).toString() }
 
     /** Plus petit écart entre deux caps, de 0 à 180. */
     fun turn(a: Double, b: Double): Double = abs((b - a + 540) % 360 - 180)

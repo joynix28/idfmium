@@ -84,5 +84,28 @@ class GuidanceTest {
         assertEquals("Prochain arrêt : le vôtre", c.words(t0 + 9 * 60_000L)); assertNull("passé : on n'en dit plus rien", c.words(t0 + 11 * 60_000L)); assertNull("jamais d'après une heure seulement prévue", Coming.of(leg, "x", calls, false)!!.words(at)); assertNull("cet arrêt n'est pas le nôtre", Coming.of(leg.copy(from = call("Ailleurs", 10, 9_000.0)), "x", calls, true))
     }
 
+    // --- Quand le GPS se tait
+
+    @Test fun `le gps se tait a la porte de la station, le guidage entre quand meme`() {
+        val g = Guidance(trip()); var now = t0; val w = Track(listOf(a, corner, stop)); var m = 0.0; while (m < 290) { now += 1_000; g.locate(Fix(w.at(m), 10f, 1.3f, now)); g.tick(now); m += 1.3 }
+        assertEquals(Phase.WALK, g.tick(now + 40_000).phase); assertEquals("soixante mètres au même pas, et un peu de marge", Phase.WAIT, g.tick(now + 95_000).phase)
+        val s = trip().legs[1].start; assertEquals(Phase.RIDE, g.tick(s + 40_000).phase); assertEquals("une marche commencée sous terre suit l'horaire", Phase.WALK, g.tick(trip().legs[1].end + 25_000).phase); assertEquals(Phase.DONE, g.tick(trip().end + 40_000).phase)
+    }
+
+    @Test fun `loin du but, sans position, il marche encore`() { val g = Guidance(trip()); g.locate(Fix(a, 10f, 1.2f, t0 + 1_000)); assertEquals(Phase.WALK, g.tick(t0 + 200_000).phase); g.locate(Fix(a, 900f, null, t0 + 230_000)); assertEquals("une position vague ne remet pas le compteur à zéro", Phase.WAIT, g.tick(t0 + 380_000).phase) }
+
+    @Test fun `cru arrive a l arret alors qu il marche encore, on y revient`() { val late = Geo.move(a, 0.0, 30.0)
+        for (at in listOf(390_000L, 460_000L)) { val g = Guidance(trip()); g.locate(Fix(a, 10f, 1.2f, t0 + 1_000)); val q = g.tick(t0 + at); assertEquals(if (at < 440_000) Phase.WAIT else Phase.RIDE, q.phase); g.locate(Fix(late, 10f, 1.2f, t0 + at + 1_000)); assertEquals(0, g.leg); assertFalse(g.aboard); assertEquals(Phase.WALK, g.tick(t0 + at + 1_000).phase) }
+        val sure = Guidance(trip()); sure.next(); sure.tick(t0); sure.locate(Fix(late, 10f, 1.2f, t0 + 1_000)); assertEquals("dit par la personne, on la croit", 1, sure.leg) }
+
+    private fun far(): Journey = with(trip(), 1) { l -> val s = l.start; l.copy(calls = listOf(call("Mairie", stop, s), call("Milieu", mid, s + 120_000), call("Gare", off, s + 1_320_000)), to = call("Gare", off, s + 1_320_000), end = s + 1_320_000, planEnd = s + 1_320_000) }
+
+    @Test fun `apres vingt minutes sans arret, la descente se redit avant d arriver`() { val j = far(); val s = j.legs[1].start; fun aboard() = Guidance(j).also { it.next(); it.next() }
+        val g = aboard(); assertEquals("route1c", g.tick(s + 130_000).key); assertEquals("route1c", g.tick(s + 1_200_000).key); val q = g.tick(s + 1_250_000); assertEquals("route1d", q.key); assertTrue(q.say!!, q.say!!.startsWith("Préparez-vous à descendre, Gare")); assertEquals(1, q.hops)
+        val p = aboard(); val t = Track(listOf(stop, mid, off)); p.locate(Fix(t.at(900.0), 15f, 12f, s + 600_000)); assertEquals("la position compte plus que l'heure", "route1c", p.tick(s + 600_000).key); p.locate(Fix(t.at(1_358.0), 15f, 12f, s + 900_000)); assertEquals("route1d", p.tick(s + 900_000).key)
+        val short = Guidance(trip()).also { it.next(); it.next() }; assertEquals("deux minutes : une fois suffit", "route1c", short.tick(trip().legs[1].end - 20_000).key) }
+
+    @Test fun `a l etranger, l heure dite est celle de la-bas`() { val j = with(trip(), 1) { it.copy(from = it.from.copy(clock = "Europe/Lisbon")) }; val here = Guidance(trip()).tick(t0 + 1_000).say!!; val there = Guidance(j).tick(t0 + 1_000).say!!; assertTrue(here, "19 h 53" in here); assertTrue(there, "18 h 53" in there) }
+
     @Test fun `un trajet refait en route garde le vehicule ou l on est`() { val t = trip(); val j = t.copy(kept = 1, legs = t.legs.drop(1)); val g = Guidance(j); g.next(); assertTrue(g.aboard); assertEquals(Phase.RIDE, g.tick(j.legs[0].start + 30_000).phase) }
 }

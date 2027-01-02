@@ -55,11 +55,11 @@ object Graph {
         if (started) return
         app = c.applicationContext; shelf = Shelf(File(app.filesDir, "garde")); store = Store(app); vault = Vault(app); Lang.forced = store.prefs.value.language
         Lang.read = { c -> app.assets.open("langues/$c.tsv").bufferedReader().use { it.readLines() }.asSequence() }
-        val net = app.getSystemService(android.net.ConnectivityManager::class.java); Http.metered = { runCatching { net.isActiveNetworkMetered }.getOrDefault(false) }
+        val net = app.getSystemService(android.net.ConnectivityManager::class.java); Http.metered = { runCatching { net.isActiveNetworkMetered }.getOrDefault(false) }; Http.online = { runCatching { net.activeNetwork != null }.getOrDefault(true) }
         Http.version = BuildConfig.VERSION_NAME; Http.restore(store.uses()); Http.onUse = { store.keepUses(it) }
         fun shipped(name: String): Sequence<String> = sequence { app.assets.open("donnees/$name").bufferedReader().use { r -> while (true) yield(r.readLine() ?: break) } }
         fresh = Fresh(File(app.filesDir, "donnees").apply { mkdirs() }, ::shipped) { v -> val old = store.flag("lot-essai"); if (v != null) store.flag("lot-essai", v); old }
-        fresh.trying(true); val first = OpenData(fresh::read); cover = io.github.joynix28.around.data.Cover(fresh::read); io.github.joynix28.around.net.Open.named = { cover.name(it) }; io.github.joynix28.around.net.Direct.table = { cover.direct }; io.github.joynix28.around.net.Open.doubles = { cover.doubles }; io.github.joynix28.around.core.Lands.read = { n -> sequence { app.assets.open("monde/$n").bufferedReader().use { r -> while (true) yield(r.readLine() ?: break) } } }
+        fresh.trying(true); val first = OpenData.early(fresh::read); cover = io.github.joynix28.around.data.Cover(fresh::read); io.github.joynix28.around.net.Open.named = { cover.name(it) }; io.github.joynix28.around.net.Direct.table = { cover.direct }; io.github.joynix28.around.net.Open.doubles = { cover.doubles }; io.github.joynix28.around.core.Lands.read = { n -> sequence { app.assets.open("monde/$n").bufferedReader().use { r -> while (true) yield(r.readLine() ?: break) } } }
         // Les réseaux que le calculateur ne sert pas : leur liste est relue chaque jour, leur fiche horaire quand on passe chez eux.
         fun day(l: List<String>) = l.firstOrNull { it.startsWith("#date") }?.substringAfter('\t').orEmpty()
         fun locals(): List<Local.Entry> { val a = shipped("carnets.tsv").toList(); val b = shelf.read("carnets.tsv")?.lines().orEmpty(); return Local.entries((if (day(b) > day(a)) b else a).asSequence()) }
@@ -67,7 +67,7 @@ object Graph {
         scope.launch(Dispatchers.IO) { delay(6_000); shelf.text("carnets.tsv", Fresh.HOME + "carnets.tsv", 1) { "#date" in it && it.count { c -> c == '\n' } > 5 }; mine = null }
         val keys = { vault.keys.value }; repo = Repo(first, keys, File(app.filesDir, "horaires").apply { mkdirs() }, Ai(keys, { store.text("ia") }, { store.text("ia", it) })) { towns }; where = Locator(app)
         // Les arrêts sont prêts avant la première lettre tapée.
-        scope.launch(Dispatchers.Default) { repo.open.stops; repo.open.stations; repo.open.rails; fresh.trying(false) }
+        scope.launch(Dispatchers.Default) { Book.lines; repo.open.stops; repo.open.stations; repo.open.rails; fresh.trying(false); io.github.joynix28.around.core.Lands.metropole(io.github.joynix28.around.core.Pt(46.0, 3.0)) }
         scope.launch { delay(12_000); if (System.currentTimeMillis() - store.long("lot") > 86_400_000) refresh() }
         scope.launch(Dispatchers.Default) { Shortcuts.set(app) }
         scope.launch(Dispatchers.IO) { delay(20_000); repo.tidy(); io.github.joynix28.around.widget.Widgets.showcase(app) }

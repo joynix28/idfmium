@@ -70,8 +70,8 @@ object Nav {
 
     /** Ce que demande un widget, une notification, un raccourci ou une autre application. */
     fun follow(i: Intent) {
-        if (i.action == Intent.ACTION_VIEW && i.data?.scheme == "geo") { val s = i.data!!.schemeSpecificPart; val q = Regex("q=([^&]+)").find(s)?.groupValues?.get(1)?.let { java.net.URLDecoder.decode(it, "UTF-8") }.orEmpty(); val name = Regex("\\(([^)]*)\\)").find(q)?.groupValues?.get(1); val p = Regex("(-?\\d+\\.\\d+),\\s*(-?\\d+\\.\\d+)").let { r -> r.find(q) ?: r.find(s) }?.let { Pt(it.groupValues[1].toDouble(), it.groupValues[2].toDouble()) }?.takeIf { it.valid }
-            tab(0); if (p != null) go(Place(name ?: tr("Point partagé", "Shared point"), "", p.lat, p.lon, Kind.ADDRESS)) else if (q.isNotBlank()) whereTo(q); return }
+        if (i.action == Intent.ACTION_VIEW && i.data?.scheme == "geo") { val s = GeoLink.read(i.data?.schemeSpecificPart.orEmpty()); val p = s.pt
+            tab(0); if (p != null) go(Place(s.name ?: tr("Point partagé", "Shared point"), "", p.lat, p.lon, Kind.ADDRESS)) else if (s.query.isNotEmpty()) whereTo(s.query); return }
         if (i.action == Intent.ACTION_SEND) { val t = i.getStringExtra(Intent.EXTRA_TEXT)?.lineSequence()?.firstOrNull { it.isNotBlank() && !it.startsWith("http") }?.take(100) ?: return; tab(0); whereTo(t); return }
         if (i.action != Links.ACTION) return; val a = i.getStringExtra("arg"); val go = Links.Go.entries.firstOrNull { it.name == i.getStringExtra("go") } ?: return
         if (go == Links.Go.LIVE && top is LivePage) return

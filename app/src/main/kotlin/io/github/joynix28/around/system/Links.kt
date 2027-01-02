@@ -30,7 +30,7 @@ object Links {
     fun of(p: Place): String = Jx.encodeToString(Place.serializer(), p)
     fun of(w: Watch): String = Jx.encodeToString(Watch.serializer(), w)
     fun watch(s: String?): Watch? = s?.let { runCatching { Jx.decodeFromString(Watch.serializer(), it) }.getOrNull() }
-    fun place(s: String?): Place? = s?.let { runCatching { Jx.decodeFromString(Place.serializer(), it) }.getOrNull() }
+    fun place(s: String?): Place? = s?.let { runCatching { Jx.decodeFromString(Place.serializer(), it) }.getOrNull() }?.takeIf { it.lat in -90.0..90.0 && it.lon in -180.0..180.0 }
 
     fun web(c: Context, url: String): Boolean = runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     /** Une adresse pour tout le monde. La version y est écrite, pour ne pas avoir à la demander. */

@@ -7,8 +7,12 @@ import io.github.joynix28.around.core.*
 import io.github.joynix28.around.data.*
 import io.github.joynix28.around.net.Http
 import io.github.joynix28.around.net.Jx
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.SetSerializer
@@ -21,10 +25,13 @@ class Store(c: Context) {
     private val local: SharedPreferences = c.getSharedPreferences("local", Context.MODE_PRIVATE)
 
     private fun <T> read(b: SharedPreferences, k: String, s: KSerializer<T>): T? = b.getString(k, null)?.let { v -> runCatching { Jx.decodeFromString(s, v) }.getOrNull() }
+    /** Ses lieux et ses trajets. Si cette version ne sait pas les relire, le texte d'origine reste de côté au lieu d'être écrasé par du vide ; dès que l'une sait, ils reviennent, sans rien enlever de ce qui est venu après. */
+    private fun kept(): Mine { val now = read(box, "mine", Mine.serializer()); if (now == null) box.getString("mine", null)?.let { box.edit().putString(SPARE, it).apply() }; val old = read(box, SPARE, Mine.serializer()) ?: return now ?: Mine()
+        return (now ?: Mine()).with(old).also { write(box, "mine", Mine.serializer(), it); box.edit().remove(SPARE).apply() } }
     private fun <T> write(b: SharedPreferences, k: String, s: KSerializer<T>, v: T) = b.edit().putString(k, Jx.encodeToString(s, v)).apply()
 
     private val prefs_ = MutableStateFlow(read(box, "prefs", Prefs.serializer()) ?: Prefs()); val prefs: StateFlow<Prefs> = prefs_
-    private val mine_ = MutableStateFlow(read(box, "mine", Mine.serializer()) ?: Mine()); val mine: StateFlow<Mine> = mine_
+    private val mine_ = MutableStateFlow(kept()); val mine: StateFlow<Mine> = mine_
 
     @Synchronized fun set(f: (Prefs) -> Prefs) { val n = f(prefs_.value); if (n != prefs_.value) { prefs_.value = n; write(box, "prefs", Prefs.serializer(), n) } }
     @Synchronized fun keep(f: (Mine) -> Mine) { val n = f(mine_.value); if (n != mine_.value) { mine_.value = n; write(box, "mine", Mine.serializer(), n) } }
@@ -36,7 +43,10 @@ class Store(c: Context) {
 
     // --- Trajet en cours : il survit à une fermeture.
     fun ongoing(): Journey? = read(local, "trajet", Journey.serializer())
-    fun ongoing(j: Journey?) { if (j == null) local.edit().remove("trajet").apply() else write(local, "trajet", Journey.serializer(), j) }
+    private var turn = 0
+    /** Un long trajet, avec ses rues, s'écrit à côté : l'écran n'attend pas. Seul le dernier compte, et un trajet fini le reste. */
+    fun ongoing(j: Journey?) { val n = synchronized(this) { ++turn }; if (j == null) local.edit().remove("trajet").apply() else pen.launch { val s = Jx.encodeToString(Journey.serializer(), j); synchronized(this@Store) { if (n == turn) local.edit().putString("trajet", s).apply() } } }
+    private val pen = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     // --- Ce qui a déjà été annoncé, pour ne pas le répéter.
     fun told(): Set<String> = read(local, "dit", SetSerializer(String.serializer())).orEmpty()
@@ -64,6 +74,7 @@ class Store(c: Context) {
     fun import(s: String): Boolean = saved(s)?.let { v -> set { v.prefs.copy(welcomed = true) }; keep { v.mine }; true } ?: false
     /** Ajoute une sauvegarde à ce qui est déjà ici, sans rien en perdre. Les réglages ne sont repris que si l'on n'a encore rien réglé. @return ce qu'elle contenait. */
     fun join(s: String): Mine? = saved(s)?.let { v -> if (!prefs_.value.welcomed) set { v.prefs.copy(welcomed = true) }; keep { it.with(v.mine) }; v.mine }
+    private companion object { const val SPARE = "mine.illisible" }
     @kotlinx.serialization.Serializable private data class Saved(val prefs: Prefs, val mine: Mine)
     fun erase() { prefs_.value = Prefs(); mine_.value = Mine(); box.edit().clear().apply(); local.edit().clear().apply() }
 }

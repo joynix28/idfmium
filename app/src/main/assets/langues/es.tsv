@@ -35,6 +35,7 @@ Change to␣	Transbordo a␣
 Exit␣	Salida␣
 Get off at the next stop	Baja en la próxima parada
 Get off in {1} stops	Baja dentro de {1} paradas
+Get ready to get off, {1}.	Prepárate para bajar, {1}.
 Get off at the next stop, {1}.	Baja en la próxima parada, {1}.
 Get off in two stops, at {1}.	Baja dentro de dos paradas, en {1}.
 Get off at {1}, in {2} stops.	Baja en {1}, dentro de {2} paradas.
@@ -422,6 +423,7 @@ network	red
 networks	redes
 Right now	Ahora mismo
 Other lines	Otras líneas
+This vehicle has left mainland France.	Este vehículo ha salido de la Francia metropolitana.
 This vehicle has finished its trip.	Este vehículo ha terminado su recorrido.
 Location unknown: touch to choose a start.	Ubicación desconocida: toca para elegir un origen.
 Point on the map	Punto en el mapa
@@ -731,6 +733,7 @@ stop before you	parada antes de ti
 stops before you	paradas antes de ti
 ␣(skipped)	␣(sin parada)
 Follow it on the map	Seguirlo en el mapa
+See its route on the map	Ver su recorrido en el mapa
 Travel with this one	Ir con este
 See the line	Ver la línea
 Whole day	Todo el día
@@ -744,7 +747,7 @@ Aerial photos taken between 1950 and 1965, with today's lines.	Fotos aéreas de 
 Army map drawn from 1820 to 1866, with today's lines.	Mapa militar levantado de 1820 a 1866, con las líneas de hoy.
 Maps:␣	Mapas:␣
 Metro, RER, train and tram lines	Líneas de metro, RER, tren y tranvía
-Positions computed from live times	Posiciones calculadas con los horarios en directo
+In mainland France, from live times	En la Francia metropolitana, con los horarios en directo
 Buildings in relief	Edificios en relieve
 Shared bikes	Bicis compartidas
 Vélib', V'Lille, vélo STAR… around the centre of the map	Vélib', V'Lille, vélo STAR… alrededor del centro del mapa
@@ -885,6 +888,7 @@ Ride␣	Pedalea␣
 Walk␣	Camina␣
 ␣· {1} early	␣· {1} de antelación
 Show the streets	Ver las calles
+Live vehicles are only shown in mainland France.	Los vehículos en directo solo se muestran en la Francia metropolitana.
 Stop following it	Dejar de seguirlo
 View from above	Vista desde arriba
 On board	A bordo
@@ -899,6 +903,7 @@ vehicles running	vehículos en circulación
 , {1} of them live	, {1} en directo
 Live	En directo
 The list	La lista
+Back to France	Volver a Francia
 Another line	Otra línea
 One line	Una línea
 Touch a vehicle to follow it. Positions computed from its times; faded: no live news.	Toque un vehículo para seguirlo. Posiciones calculadas según sus horarios; pálido: sin noticias en directo.
@@ -1059,7 +1064,7 @@ Last	Último
 Services	Pasos
 By day, one every {1} min or so	De día, uno cada {1} min más o menos
 By day, one every {1} to {2} min	De día, uno cada {1} a {2} min
-Metros, RER, trains, trams and buses moving on the map	Metros, RER, trenes, tranvías y autobuses que avanzan en el mapa
+Metros, RER, trains, trams and buses of France, moving on the map	Metros, RER, trenes, tranvías y autobuses de Francia, que avanzan en el mapa
 Find a line	Buscar una línea
 The key is needed here	Aquí hace falta la clave
 Network status comes from Île-de-France Mobilités. Add your key, it is free.	El estado de la red viene de Île-de-France Mobilités. Añade tu clave, es gratis.
@@ -1077,6 +1082,7 @@ normal service	servicio normal
 See on the map	Ver en el mapa
 Follow this line	Seguir esta línea
 Remove from my lines	Quitar de mis líneas
+Stops	Paradas
 Maps	Planos
 Times	Horarios
 Traffic and live vehicles come from Île-de-France Mobilités. Add your key, it is free.	El tráfico y los vehículos en directo vienen de Île-de-France Mobilités. Añade tu clave, es gratis.
@@ -1084,6 +1090,7 @@ Coming up	Próximamente
 Lifts out of order	Ascensores averiados
 ␣· positions estimated from live times,␣	␣· posiciones estimadas con los horarios en directo,␣
 Watch them move on the map	Verlos avanzar en el mapa
+See the line on the map	Ver la línea en el mapa
 Map unavailable	Plano no disponible
 Stops unavailable	Paradas no disponibles
 Pick a stop: its times, all day long, for the next thirty days.	Elige una parada: sus horarios, todo el día, para los próximos treinta días.

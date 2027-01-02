@@ -123,7 +123,8 @@ object Guide {
         val mine = if (l.start - now > 1_500_000 || !watched && state_.value?.cue?.phase != Phase.WAIT) null else attempt { Graph.repo.coming(l) }.getOrNull()
         val all = if (watched && l.line!!.id.startsWith("C") && Graph.repo.prim.ready) attempt { Graph.repo.runs(l.line.id) }.getOrDefault(emptyList()) else emptyList(); if (x !== g) return
         coming = if (x.aboard) null else mine?.second; routes = all + listOfNotNull(mine?.first?.takeIf { m -> m.live && all.none { it.id == m.id } }); place() }
-    private suspend fun place() { val l = routes; val now = System.currentTimeMillis(); val v = withContext(Dispatchers.Default) { Graph.repo.place(l, now) }; if (l === routes) { vehicles = v; tick() } }
+    /** Leurs places sur la carte, en France métropolitaine ; ailleurs, le guidage dit toujours où en est le nôtre, arrêt par arrêt. */
+    private suspend fun place() { val l = routes; val now = System.currentTimeMillis(); val v = withContext(Dispatchers.Default) { Graph.repo.place(l, now).filter { Lands.metropole(it.pt) } }; if (l === routes) { vehicles = v; tick() } }
 
     /** Le dit aussi dans une notification, qui part dès que [still] cesse d'être vrai. */
     private fun warn(text: String, still: () -> Boolean) { warned = still; Notices.news(Graph.app, text) }
@@ -181,10 +182,13 @@ class GuideService : Service() {
         if (i?.action == VOICE) { Guide.voice(); return START_STICKY }
         if (!Guide.on && !Guide.resume()) { show(null); stopSelf(); return START_NOT_STICKY }
         if (!show(Guide.state.value)) { stopSelf(); return START_NOT_STICKY }
-        if (lock == null) lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "around:guidage").apply { setReferenceCounted(false); runCatching { acquire(4 * 3_600_000L) } }
-        if (job == null) job = Graph.scope.launch { var last = ""; Guide.state.collect { s -> if (s == null) { stopSelf(); return@collect }; val k = Notices.key(s); if (k != last) { last = k; runCatching { Notices.post(this@GuideService, Notices.GUIDE_ID, Notices.guide(this@GuideService, s)) } } } }
+        if (lock == null) lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "around:guidage").apply { setReferenceCounted(false) }; awake(Guide.state.value)
+        if (job == null) job = Graph.scope.launch { var last = ""; Guide.state.collect { s -> if (s == null) { stopSelf(); return@collect }; val k = Notices.key(s); if (k != last) { last = k; awake(s); runCatching { Notices.post(this@GuideService, Notices.GUIDE_ID, Notices.guide(this@GuideService, s)) } } } }
         return START_STICKY
     }
+
+    /** Le téléphone reste éveillé jusqu'à l'arrivée et une heure de plus, même pour un train de nuit ; et jamais pour rien, si tout s'arrêtait ici. */
+    private fun awake(s: Guide.State?) { runCatching { lock?.acquire(((s?.journey?.end ?: 0) - System.currentTimeMillis() + 3_600_000).coerceIn(3_600_000, 16 * 3_600_000L)) } }
 
     private fun show(s: Guide.State?): Boolean {
         Notices.channels(this); val n = Notices.guide(this, s)

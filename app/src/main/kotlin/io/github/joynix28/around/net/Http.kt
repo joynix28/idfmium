@@ -4,11 +4,20 @@ package io.github.joynix28.around.net
 import io.github.joynix28.around.core.PARIS
 import io.github.joynix28.around.core.tr
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -17,6 +26,9 @@ import java.net.URL
 import java.net.URLEncoder
 import java.time.LocalDate
 import java.util.zip.GZIPInputStream
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /** Ce qui n'a pas marché, dit avec des mots. */
 class Fault(val kind: Kind, val code: Int = 0, val detail: String = "", /** Secondes à attendre, quand le service le dit. */ val wait: Int = 0) : IOException("$kind $code $detail") {
@@ -42,6 +54,11 @@ val Throwable.say: String get() = (this as? Fault)?.say ?: tr("Une erreur est su
 /** Comme runCatching, mais laisse une coroutine annulée s'arrêter. */
 suspend inline fun <T> attempt(crossinline f: suspend () -> T): Result<T> = try { Result.success(f()) } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
 
+/** Lire une réponse, en tirer des trajets ou poser mille bus sur leurs rues se fait à côté, jamais sur le fil qui dessine l'écran : il se figerait. */
+suspend fun <T> aside(f: suspend CoroutineScope.() -> T): T = withContext(Dispatchers.Default, f)
+/** Là d'où l'on appelle. Ce qui est trouvé en route s'y rapporte : dans l'ordre, et plus jamais une fois la demande annulée. */
+suspend fun caller(): CoroutineContext = currentCoroutineContext()[ContinuationInterceptor] ?: EmptyCoroutineContext
+
 /** Toutes les connexions passent par ici : HTTPS, réponses gardées un instant, demandes identiques fondues en une, comptées par service. */
 object Http {
     const val HOME = "https://github.com/joynix28/around"
@@ -50,13 +67,20 @@ object Http {
     @Volatile var version = "dev"
 
     private class Kept(val at: Long, val body: String)
-    private val kept = object : LinkedHashMap<String, Kept>(64, 0.75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Kept>?) = size > 60 }
-    private val flying = HashMap<String, CompletableDeferred<Result<String>>>()
+    /** Les dernières réponses, les plus vieilles parties d'abord. Comptées, et pesées : une seule peut être énorme. */
+    private val kept = LinkedHashMap<String, Kept>(64, 0.75f, true); private var weight = 0; private const val MOST = 8_000_000
+    private fun fresh(url: String, ttl: Long): String? = if (ttl <= 0) null else synchronized(kept) { kept[url] }?.takeIf { System.currentTimeMillis() - it.at in 0 until ttl }?.body
+    private fun keep(url: String, body: String) = synchronized(kept) { weight += body.length - (kept.put(url, Kept(System.currentTimeMillis(), body))?.body?.length ?: 0); val i = kept.values.iterator(); while ((weight > MOST || kept.size > 60) && i.hasNext()) { weight -= i.next().body.length; i.remove() } }
+    fun forget() = synchronized(kept) { kept.clear(); weight = 0 }
 
-    fun forget() = synchronized(kept) { kept.clear() }
+    /** Une demande en route, partagée par tous ceux qui posent la même question. Celui qui renonce ne prive pas les autres : elle ne s'arrête que si plus personne ne l'attend. */
+    private class Flight(val answer: Deferred<Result<String>>) { var waiting = 0 }
+    private val flying = HashMap<String, Flight>()
+    private val sky = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** Remplace la vraie connexion pendant les essais. Rend le code et le texte de la réponse. */
     /** Sur les données mobiles, dont le forfait se compte. */ @Volatile var metered: () -> Boolean = { false }
+    /** Le téléphone a un réseau, bon ou mauvais. */ @Volatile var online: () -> Boolean = { true }
+    /** Remplace la vraie connexion pendant les essais. Rend le code et le texte de la réponse. */
     @Volatile var carrier: (suspend (url: String, headers: Map<String, String>, body: String?) -> Pair<Int, String>)? = null
 
     /** @param limit et [left] : ce que le service dit lui-même du quota. */
@@ -86,15 +110,16 @@ object Http {
 
     /** @param ttl durée, en millisecondes, pendant laquelle la même réponse peut resservir. */
     suspend fun get(url: String, headers: Map<String, String> = emptyMap(), ttl: Long = 0, timeout: Int = 15_000): String {
-        if (ttl > 0) synchronized(kept) { kept[url] }?.takeIf { System.currentTimeMillis() - it.at < ttl }?.let { return it.body }
-        val mine = CompletableDeferred<Result<String>>()
-        val other = synchronized(flying) { flying[url] ?: run { flying[url] = mine; null } }
-        if (other != null) return other.await().getOrThrow()
-        val r = try { Result.success(send(url, headers, null, timeout)) } catch (e: CancellationException) { synchronized(flying) { flying.remove(url) }; mine.complete(Result.failure(Fault(Fault.Kind.SLOW))); throw e } catch (e: Exception) { Result.failure(e) }
-        r.onSuccess { b -> if (ttl > 0) synchronized(kept) { kept[url] = Kept(System.currentTimeMillis(), b) } }
-        synchronized(flying) { flying.remove(url) }; mine.complete(r)
-        return r.getOrThrow()
+        fresh(url, ttl)?.let { return it }; val key = if (headers.isEmpty()) url else "$url\n$headers"
+        val f = synchronized(flying) { (flying[key] ?: Flight(sky.async(start = CoroutineStart.LAZY) { attempt { steady(url, headers, timeout) } }).also { x -> flying[key] = x; x.answer.invokeOnCompletion { land(key, x) } }).also { it.waiting++ } }
+        val body = try { f.answer.await().getOrThrow() } finally { if (synchronized(flying) { --f.waiting == 0 }) { land(key, f); f.answer.cancel() } }
+        if (ttl > 0) keep(url, body); return body
     }
+    private fun land(key: String, f: Flight) { synchronized(flying) { if (flying[key] === f) flying.remove(key) } }
+
+    /** Une coupure d'un instant ne se voit pas, à la sortie d'un tunnel ou en passant du Wi-Fi aux antennes : ce qui a échoué vite, alors que le téléphone a du réseau, se redemande une fois. */
+    private suspend fun steady(url: String, headers: Map<String, String>, timeout: Int): String { val t = System.nanoTime()
+        return try { send(url, headers, null, timeout) } catch (e: Fault) { if (e.kind != Fault.Kind.OFFLINE && e.code != 502 && e.code != 504 || System.nanoTime() - t > 4_000_000_000L || !online()) throw e; delay(400); send(url, headers, null, timeout) } }
 
     suspend fun post(url: String, json: String, headers: Map<String, String> = emptyMap(), timeout: Int = 40_000): String = send(url, headers, json, timeout)
 
@@ -116,7 +141,7 @@ object Http {
         if (headers.isNotEmpty()) c.instanceFollowRedirects = false
         if (json != null) { c.setRequestProperty("Content-Type", "application/json"); c.post(json) }
         val code = c.responseCode; count(url, c, code)
-        val text = (if (code in 200..299) c.inputStream else c.errorStream)?.let { c.plain(it) }?.reader()?.use { it.readText() }.orEmpty()
+        val text = (if (code in 200..299) c.inputStream else c.errorStream)?.let { c.plain(it).whole(40_000_000).toString("UTF-8") }.orEmpty()
         judge(code, text, c.getHeaderField("retry-after")?.trim()?.toDoubleOrNull()?.let { Math.ceil(it).toInt() } ?: 0)
     }
 
@@ -124,22 +149,28 @@ object Http {
     suspend fun bytes(url: String, body: String? = null, headers: Map<String, String> = emptyMap(), timeout: Int = 6_000): ByteArray = carrier?.let { val (c, t) = it(url, headers, body); judge(c, t).toByteArray(Charsets.ISO_8859_1) } ?: call(url, "*/*", timeout, timeout, headers) { c ->
         if (body != null) c.post(body)
         val code = c.responseCode; count(url, c, code); if (code !in 200..299) judge(code, "")
-        val out = java.io.ByteArrayOutputStream(65_536); c.plain(c.inputStream).use { s -> val b = ByteArray(32_768); while (true) { val n = s.read(b); if (n < 0) break; out.write(b, 0, n); if (out.size() > 16_000_000) throw IOException("trop gros") } }
-        out.toByteArray()
+        c.plain(c.inputStream).whole(16_000_000).toByteArray()
     }
+    /** Tout ce qui arrive, tant que cela reste raisonnable : un serveur déréglé ne doit pas vider la mémoire du téléphone. */
+    private fun java.io.InputStream.whole(most: Int) = java.io.ByteArrayOutputStream(65_536).also { o -> use { s -> val b = ByteArray(32_768); while (true) { val n = s.read(b); if (n < 0) break; o.write(b, 0, n); if (o.size() > most) throw IOException("trop gros") } } }
 
     /** Un gros fichier, écrit à mesure qu'il arrive. Coupé, il reprend où il en était. @param tell ce qui est là, puis ce qui est attendu, en octets. */
     suspend fun file(url: String, to: java.io.File, tell: (Long, Long) -> Unit) { val have = to.length()
-        call(url, "*/*", 15_000, 30_000, if (have > 0) mapOf("Range" to "bytes=$have-") else emptyMap()) { c -> c.setRequestProperty("Accept-Encoding", "identity"); val code = c.responseCode; count(url, c, code)
+        // Ici, et seulement ici, on attend que l'écriture s'arrête vraiment : deux reprises ne doivent jamais écrire le même fichier.
+        runInterruptible(Dispatchers.IO) { talk(url, "*/*", 15_000, 30_000, if (have > 0) mapOf("Range" to "bytes=$have-") else emptyMap()) { c -> c.setRequestProperty("Accept-Encoding", "identity"); val code = c.responseCode; count(url, c, code)
             if (code == 416) { to.delete(); throw Fault(Fault.Kind.SERVER, code) }; if (code !in 200..299) judge(code, ""); val on = code == 206; var got = if (on) have else 0L; val all = if (c.contentLengthLong < 0) 0L else c.contentLengthLong + got
-            java.io.FileOutputStream(to, on).use { o -> c.inputStream.use { s -> val b = ByteArray(65_536); var last = 0L; while (true) { val n = s.read(b); if (n < 0) break; o.write(b, 0, n); got += n; if (Thread.interrupted()) throw java.io.InterruptedIOException(); val t = System.currentTimeMillis(); if (t - last > 120) { last = t; tell(got, all) } } } }; tell(got, all) } }
+            java.io.FileOutputStream(to, on).use { o -> c.inputStream.use { s -> val b = ByteArray(65_536); var last = 0L; while (true) { val n = s.read(b); if (n < 0) break; o.write(b, 0, n); got += n; if (Thread.interrupted()) throw java.io.InterruptedIOException(); val t = System.currentTimeMillis(); if (t - last > 120) { last = t; tell(got, all) } } } }; tell(got, all) } } }
 
-    /** Un appel, de bout en bout : ce que l'application dit d'elle, ce qui a raté dit simplement, et la connexion refermée. @param connect le temps laissé au serveur pour répondre. @param read puis pour chaque morceau. */
-    private suspend fun <T> call(url: String, accept: String, connect: Int, read: Int, headers: Map<String, String>, f: (HttpURLConnection) -> T): T = runInterruptible(Dispatchers.IO) {
+    /** Un appel qui ne retient personne : annulé, celui qui attendait repart aussitôt, et la connexion se ferme derrière lui. */
+    private suspend fun <T> call(url: String, accept: String, connect: Int, read: Int, headers: Map<String, String>, f: (HttpURLConnection) -> T): T = suspendCancellableCoroutine { k -> val wire = java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>()
+        k.invokeOnCancellation { wire.get()?.let { c -> sky.launch { runCatching { c.disconnect() } } } }
+        sky.launch { val r = runCatching { talk(url, accept, connect, read, headers) { c -> wire.set(c); if (!k.isActive) throw Fault(Fault.Kind.SLOW); f(c) } }; if (k.isActive) k.resumeWith(r) } }
+    /** De bout en bout : ce que l'application dit d'elle, ce qui a raté dit simplement, et la connexion refermée. @param connect le temps laissé au serveur pour répondre. @param read puis pour chaque morceau. */
+    private fun <T> talk(url: String, accept: String, connect: Int, read: Int, headers: Map<String, String>, f: (HttpURLConnection) -> T): T {
         require(url.startsWith("https://")); val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = connect; c.readTimeout = read; c.setRequestProperty("User-Agent", "Around/$version (+$HOME)"); c.setRequestProperty("Accept", accept); c.setRequestProperty("Accept-Encoding", "gzip")
-            headers.forEach { (k, v) -> c.setRequestProperty(k, v) }; f(c)
+            headers.forEach { (k, v) -> c.setRequestProperty(k, v) }; return f(c)
         } catch (e: Fault) { throw e
         } catch (e: SocketTimeoutException) { throw Fault(Fault.Kind.SLOW)
         } catch (e: java.io.InterruptedIOException) { throw e
